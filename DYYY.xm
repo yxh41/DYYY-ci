@@ -1994,7 +1994,115 @@ static void DYYYDisableExtendedRangeForMetalLayer(CAMetalLayer *metalLayer) {
 %end
 
 static char kDYYYCommentHeightLogged;
-static char kDYYYCommentHeightApplied;
+static char kDYYYCommentHeightVisible;
+static char kDYYYCommentHeightRestH;
+static char kDYYYCommentHeightModeKey;
+
+static __weak UIView *gDYYYCommentOuterView = nil;
+static __weak UIView *gDYYYCommentPanelView = nil;
+
+static NSString *DYYYCommentPanelHeightOption(void) {
+    NSString *option = [[NSUserDefaults standardUserDefaults] stringForKey:@"DYYYCommentPanelHeight"];
+    if (option.length == 0 || [option isEqualToString:@"默认"]) {
+        return nil;
+    }
+    CGFloat ratio = [option doubleValue] / 100.0;
+    if (ratio < 0.3 || ratio > 0.95) {
+        return nil;
+    }
+    return option;
+}
+
+static UIScrollView *DYYYFindCommentScrollView(UIView *root) {
+    if (!root) {
+        return nil;
+    }
+    NSMutableArray<UIView *> *queue = [NSMutableArray arrayWithObject:root];
+    NSInteger guard = 0;
+    while (queue.count > 0 && guard < 200) {
+        guard++;
+        UIView *v = queue.firstObject;
+        [queue removeObjectAtIndex:0];
+        if ([v isKindOfClass:[UIScrollView class]] && v.bounds.size.height > 40) {
+            return (UIScrollView *)v;
+        }
+        for (UIView *sub in v.subviews) {
+            [queue addObject:sub];
+        }
+    }
+    return nil;
+}
+
+// b35：只改内层 panel 的 frame，幂等、无一次性标记、不碰外层 frame/约束
+static void DYYYAdjustCommentPanelHeight(void) {
+    UIView *panel = gDYYYCommentPanelView;
+    UIView *outer = gDYYYCommentOuterView;
+    if (!panel || !outer || panel.superview != outer) {
+        return;
+    }
+    if ([UIApplication sharedApplication].applicationState != UIApplicationStateActive) {
+        return;
+    }
+    NSString *option = DYYYCommentPanelHeightOption();
+    if (!option) {
+        return;
+    }
+    if (panel.window == nil || [outer isKindOfClass:[UIWindow class]]) {
+        return;
+    }
+    if (panel.bounds.size.width <= 0) {
+        return;
+    }
+    CGRect ow = [outer convertRect:outer.bounds toView:nil];
+    if (ow.size.width <= 0 || ow.size.height <= 0) {
+        return;
+    }
+    CGFloat S = [UIScreen mainScreen].bounds.size.height;
+    CGFloat T = ow.origin.y;
+    CGFloat H = ow.size.height;
+    CGFloat targetH = floor(S * ([option doubleValue] / 100.0));
+
+    // 外层底边贴屏幕底时记下静止高度（只增不减），作为上拉/下拉/收缩的参照
+    NSNumber *restNum = objc_getAssociatedObject(outer, &kDYYYCommentHeightRestH);
+    CGFloat restH = restNum ? restNum.doubleValue : H;
+    if (fabs((T + H) - S) <= 1.5 && (!restNum || H >= restH - 1.0)) {
+        restNum = @(H);
+        restH = H;
+        objc_setAssociatedObject(outer, &kDYYYCommentHeightRestH, restNum, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+
+    // 几何策略：
+    //  - 静止/被上拉：内层底边钉在屏幕底（上拉不再长高、不露黑底）
+    //  - 被下拉关闭：跟随外层底边（关闭动画自然）
+    //  - 外层收缩：跟随外层底边（避免面板滞留）
+    CGFloat bottomWin;
+    NSString *mode;
+    if (H < restH - 1.0) {
+        bottomWin = T + H;
+        mode = @"shrink";
+    } else if ((T + H) > S + 0.5) {
+        bottomWin = T + H;
+        mode = @"follow";
+    } else {
+        bottomWin = S;
+        mode = @"stick";
+    }
+    CGFloat newY = bottomWin - T - targetH;
+    CGRect f = panel.frame;
+    if (fabs(f.origin.y - newY) <= 0.5 && fabs(f.size.height - targetH) <= 0.5) {
+        return;
+    }
+    f.origin.y = newY;
+    f.size.height = targetH;
+    panel.frame = f;
+
+    NSString *lastMode = objc_getAssociatedObject(panel, &kDYYYCommentHeightModeKey);
+    if (![lastMode isEqualToString:mode]) {
+        objc_setAssociatedObject(panel, &kDYYYCommentHeightModeKey, mode, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        DYYYPrivNote(@"ch.apply", [NSString stringWithFormat:@"mode=%@ target=%.0f y=%.0f outerT=%.0f outerH=%.0f restH=%.0f S=%.0f",
+                                   mode, targetH, newY, T, H, restH, S]);
+    }
+}
 
 %hook AWEBaseListViewController
 - (void)viewDidLayoutSubviews {
@@ -2007,7 +2115,7 @@ static char kDYYYCommentHeightApplied;
     %orig;
     UIView *panel = self.view;
     if (panel) {
-        objc_setAssociatedObject(panel, &kDYYYCommentHeightApplied, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(panel, &kDYYYCommentHeightVisible, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
 }
 
@@ -2038,81 +2146,31 @@ static char kDYYYCommentHeightApplied;
     if (![self isKindOfClass:NSClassFromString(@"AWECommentPanelContainerSwiftImpl.CommentContainerInnerViewController")]) {
         return;
     }
-    NSString *option = [[NSUserDefaults standardUserDefaults] stringForKey:@"DYYYCommentPanelHeight"];
-    if (option.length == 0 || [option isEqualToString:@"默认"]) {
-        return;
-    }
-    CGFloat ratio = [option doubleValue] / 100.0;
-    if (ratio < 0.3 || ratio > 0.95) {
-        return;
-    }
-    if ([UIApplication sharedApplication].applicationState != UIApplicationStateActive) {
-        return;
-    }
     UIView *panel = self.view;
     UIView *outer = panel.superview;
     if (!panel || !outer || [outer isKindOfClass:[UIWindow class]]) {
         return;
     }
-    CGFloat screenH = [UIScreen mainScreen].bounds.size.height;
-    CGFloat targetH = floor(screenH * ratio);
-    if (panel.frame.size.width <= 0 || outer.frame.size.width <= 0) {
+    gDYYYCommentPanelView = panel;
+    gDYYYCommentOuterView = outer;
+    if (!DYYYCommentPanelHeightOption()) {
         return;
     }
-
-    // 下拉关闭/上拉手势进行中完全不干预，交给宿主原生处理
-    for (UIView *v in @[ panel, outer ]) {
-        for (UIGestureRecognizer *g in v.gestureRecognizers) {
-            if (g.state == UIGestureRecognizerStateBegan || g.state == UIGestureRecognizerStateChanged) {
-                return;
-            }
-        }
+    // 每次打开打一次层级/列表状态，便于诊断「评论空白」
+    if (panel.window != nil && !objc_getAssociatedObject(panel, &kDYYYCommentHeightVisible)) {
+        objc_setAssociatedObject(panel, &kDYYYCommentHeightVisible, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        UIScrollView *sv = DYYYFindCommentScrollView(panel);
+        CGRect ow = [outer convertRect:outer.bounds toView:nil];
+        CGRect pw = [panel convertRect:panel.bounds toView:nil];
+        DYYYPrivNote(@"ch.layer", [NSString stringWithFormat:@"outer=%@ ow=%@ panel=%@ pw=%@ list=%@ lf=%@ cs=%@ co=%@",
+                                   NSStringFromClass(outer.class), NSStringFromCGRect(ow),
+                                   NSStringFromCGRect(panel.frame), NSStringFromCGRect(pw),
+                                   sv ? NSStringFromClass(sv.class) : @"nil",
+                                   sv ? NSStringFromCGRect(sv.frame) : @"-",
+                                   sv ? NSStringFromCGSize(sv.contentSize) : @"-",
+                                   sv ? NSStringFromCGPoint(sv.contentOffset) : @"-"]);
     }
-
-    // 每次打开只打一次层级与高度约束，便于精确诊断
-    if (!objc_getAssociatedObject(panel, &kDYYYCommentHeightLogged)) {
-        objc_setAssociatedObject(panel, &kDYYYCommentHeightLogged, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        NSMutableString *cs = [NSMutableString string];
-        for (UIView *v in @[ panel, outer ]) {
-            for (NSLayoutConstraint *c in v.constraints) {
-                if (c.firstAttribute == NSLayoutAttributeHeight) {
-                    [cs appendFormat:@"%@:h=%.0f ", NSStringFromClass(v.class), c.constant];
-                }
-            }
-        }
-        DYYYPrivNote(@"ch.layer", [NSString stringWithFormat:@"outer=%@ f=%@ inner=%@ hc=[%@] target=%.0f",
-                                   NSStringFromClass(outer.class), NSStringFromCGRect(outer.frame),
-                                   NSStringFromCGRect(panel.frame), cs, targetH]);
-    }
-
-    // 本次展示已施加过就不再改，避免下拉关闭时被拽回
-    if (objc_getAssociatedObject(panel, &kDYYYCommentHeightApplied)) {
-        return;
-    }
-
-    // 1) 优先改高度约束：宿主手势与列表布局基于约束工作，不脱钩
-    BOOL applied = NO;
-    for (UIView *v in @[ panel, outer ]) {
-        for (NSLayoutConstraint *c in v.constraints) {
-            if (c.firstAttribute == NSLayoutAttributeHeight && c.constant > 100 && c.constant <= screenH + 1) {
-                c.constant = targetH;
-                applied = YES;
-                break;
-            }
-        }
-        if (applied) break;
-    }
-    // 2) 无约束则只改 inner frame，底边贴 outer 底；绝不碰 outer
-    if (!applied) {
-        CGRect f = panel.frame;
-        CGFloat bottom = outer.bounds.size.height;
-        f.origin.y = bottom - targetH;
-        f.size.height = targetH;
-        panel.frame = f;
-    }
-    objc_setAssociatedObject(panel, &kDYYYCommentHeightApplied, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    DYYYPrivNote(@"ch.apply", [NSString stringWithFormat:@"mode=%@ target=%.0f outer=%@",
-                               applied ? @"constraint" : @"frame", targetH, NSStringFromClass(outer.class)]);
+    DYYYAdjustCommentPanelHeight();
 }
 %end
 
@@ -9606,6 +9664,13 @@ static void DYYYApplyYOffsetIdempotent(UIView *view, const char *keyPtr, CGFloat
         return;
     }
 
+    // b35: 评论面板外层容器被宿主拖动时，同步把内层评论面板钉回屏幕底
+    if (self == gDYYYCommentOuterView) {
+        %orig(frame);
+        DYYYAdjustCommentPanelHeight();
+        return;
+    }
+
     BOOL enableBlur = DYYYGetBool(@"DYYYEnableCommentBlur");
     BOOL enableFS = DYYYGetBool(@"DYYYEnableFullScreen");
 
@@ -9674,6 +9739,27 @@ static void DYYYApplyYOffsetIdempotent(UIView *view, const char *keyPtr, CGFloat
         dispatch_async(dispatch_get_main_queue(), ^{
           [self dyyy_applyGlobalTransparency];
         });
+    }
+}
+
+- (void)setCenter:(CGPoint)center {
+    %orig;
+    if (self == gDYYYCommentOuterView) {
+        DYYYAdjustCommentPanelHeight();
+    }
+}
+
+- (void)setBounds:(CGRect)bounds {
+    %orig;
+    if (self == gDYYYCommentOuterView) {
+        DYYYAdjustCommentPanelHeight();
+    }
+}
+
+- (void)setTransform:(CGAffineTransform)transform {
+    %orig;
+    if (self == gDYYYCommentOuterView) {
+        DYYYAdjustCommentPanelHeight();
     }
 }
 
