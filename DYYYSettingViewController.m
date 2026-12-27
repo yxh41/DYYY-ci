@@ -2,6 +2,7 @@
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 #import "DYYYConstants.h"
+#import "DYYYSelfTest.h"
 
 typedef NS_ENUM(NSInteger, DYYYSettingItemType) { DYYYSettingItemTypeSwitch, DYYYSettingItemTypeTextField, DYYYSettingItemTypePicker };
 
@@ -400,7 +401,7 @@ typedef NS_ENUM(NSInteger, DYYYSettingItemType) { DYYYSettingItemTypeSwitch, DYY
 
 - (void)setupFooterLabel {
     CGFloat w = self.view.bounds.size.width;
-    UIView *footer = [[UIView alloc] initWithFrame:CGRectMake(0, 0, w, 100)];
+    UIView *footer = [[UIView alloc] initWithFrame:CGRectMake(0, 0, w, 150)];
     footer.backgroundColor = [UIColor clearColor];
 
     UILabel *devLabel = [[UILabel alloc] initWithFrame:CGRectMake(0, 20, w, 22)];
@@ -429,6 +430,19 @@ typedef NS_ENUM(NSInteger, DYYYSettingItemType) { DYYYSettingItemTypeSwitch, DYY
     sealText.textColor = [UIColor whiteColor];
     [seal addSubview:sealText];
     [footer addSubview:seal];
+
+#ifndef DYYY_RELEASE_BUILD
+    UIButton *selfTestButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    selfTestButton.frame = CGRectMake((w - 128) / 2, 108, 128, 32);
+    [selfTestButton setTitle:@"一键自检" forState:UIControlStateNormal];
+    [selfTestButton setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
+    selfTestButton.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
+    selfTestButton.backgroundColor = DYYYCinnabar;
+    selfTestButton.layer.cornerRadius = 16;
+    selfTestButton.clipsToBounds = YES;
+    [selfTestButton addTarget:self action:@selector(selfTestTapped) forControlEvents:UIControlEventTouchUpInside];
+    [footer addSubview:selfTestButton];
+#endif
 
     self.tableView.tableFooterView = footer;
 }
@@ -490,6 +504,12 @@ typedef NS_ENUM(NSInteger, DYYYSettingItemType) { DYYYSettingItemTypeSwitch, DYY
     }
     return nil;
 }
+
+#ifndef DYYY_RELEASE_BUILD
+- (void)selfTestTapped {
+    [DYYYSelfTest presentFromViewController:self];
+}
+#endif
 
 #pragma mark - First Launch Agreement
 

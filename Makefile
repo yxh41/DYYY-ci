@@ -36,8 +36,11 @@ include $(THEOS)/makefiles/common.mk
 
 TWEAK_NAME = DYYY
 
-DYYY_FILES = DYYY.xm DYYYFloatClearButton.xm DYYYFloatSpeedButton.m DYYYSettings.xm DYYYABTestHook.xm DYYYLongPressPanel.xm DYYYSettingsHelper.m DYYYImagePickerDelegate.m DYYYBackupPickerDelegate.m DYYYSettingViewController.m DYYYBottomAlertView.m DYYYCustomInputView.m DYYYOptionsSelectionView.m DYYYIconOptionsDialogView.m DYYYAboutDialogView.m DYYYKeywordListView.m DYYYFilterSettingsView.m DYYYConfirmCloseView.m DYYYToast.m DYYYManager.m DYYYUtils.m CityManager.m AWMSafeDispatchTimer.m DYYYWardManager.m DYYYWardPanelView.m DYYYWardListViewController.m DYYYPipPlayer.m DYYYMiniProgramRewardBypass.m DYYYSearchKeyboardVoiceHooks.m DYYYHideCommentAIAnalysisHooks.m DYYYHidePageHooks.xm
+DYYY_FILES = DYYY.xm DYYYFloatClearButton.xm DYYYFloatSpeedButton.m DYYYSettings.xm DYYYABTestHook.xm DYYYLongPressPanel.xm DYYYSettingsHelper.m DYYYImagePickerDelegate.m DYYYBackupPickerDelegate.m DYYYSettingViewController.m DYYYBottomAlertView.m DYYYCustomInputView.m DYYYOptionsSelectionView.m DYYYIconOptionsDialogView.m DYYYAboutDialogView.m DYYYKeywordListView.m DYYYFilterSettingsView.m DYYYConfirmCloseView.m DYYYToast.m DYYYManager.m DYYYUtils.m CityManager.m AWMSafeDispatchTimer.m DYYYWardManager.m DYYYWardPanelView.m DYYYWardListViewController.m DYYYPipPlayer.m DYYYMiniProgramRewardBypass.m DYYYSearchKeyboardVoiceHooks.m DYYYHideCommentAIAnalysisHooks.m DYYYHidePageHooks.xm DYYYSelfTest.m
 DYYY_CFLAGS = -fobjc-arc -w
+ifeq ($(DYYY_RELEASE),1)
+DYYY_CFLAGS += -DDYYY_RELEASE_BUILD
+endif
 DYYY_LDFLAGS = -weak_framework AVFAudio
 DYYY_FRAMEWORKS = CoreAudio
 CXXFLAGS += -std=c++11
