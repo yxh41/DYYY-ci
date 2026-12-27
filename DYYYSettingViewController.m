@@ -170,6 +170,21 @@ typedef NS_ENUM(NSInteger, DYYYSettingViewMode) {
     [self.view addSubview:self.tableView];
 }
 
+- (void)setupDefaultValues {
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+
+    // 如果快捷倍速数值未设置，设置默认值
+    if (![defaults objectForKey:@"DYYYSpeedSettings"]) {
+        [defaults setObject:@"1.0,1.25,1.5,2.0" forKey:@"DYYYSpeedSettings"];
+    }
+
+    // 如果按钮大小未设置，设置默认值
+    if (![defaults objectForKey:@"DYYYSpeedButtonSize"]) {
+        [defaults setFloat:32.0 forKey:@"DYYYSpeedButtonSize"];
+    }
+
+}
+
 - (void)setupSettingItems {
     self.settingSections = @[
         @[
