@@ -953,6 +953,7 @@ typedef NS_ENUM(NSInteger, DYYYSettingViewMode) {
         card.layer.cornerRadius = 14;
         card.layer.masksToBounds = YES;
         card.tag = 710;
+        card.autoresizingMask = UIViewAutoresizingFlexibleWidth;
         [cell.contentView addSubview:card];
 
         UIImageView *sym = [[UIImageView alloc] init];
@@ -965,6 +966,9 @@ typedef NS_ENUM(NSInteger, DYYYSettingViewMode) {
         title.font = [UIFont systemFontOfSize:18 weight:UIFontWeightBold];
         title.textColor = DYYYInk;
         title.tag = 712;
+        title.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+        title.adjustsFontSizeToFitWidth = YES;
+        title.minimumScaleFactor = 0.8;
         [card addSubview:title];
 
         UILabel *count = [[UILabel alloc] init];
@@ -972,28 +976,31 @@ typedef NS_ENUM(NSInteger, DYYYSettingViewMode) {
         count.textColor = DYYYGoldLight;
         count.textAlignment = NSTextAlignmentRight;
         count.tag = 713;
+        count.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
         [card addSubview:count];
 
         UIImageView *chev = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.right"]];
         chev.tintColor = DYYYGoldLight;
         chev.contentMode = UIViewContentModeScaleAspectFit;
         chev.tag = 714;
+        chev.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
         [card addSubview:chev];
     }
 
+    CGFloat cardWidth = CGRectGetWidth(tableView.bounds) - 32;
     UIView *card = [cell.contentView viewWithTag:710];
-    card.frame = CGRectMake(16, 4, cell.contentView.bounds.size.width - 32, 56);
+    card.frame = CGRectMake(16, 4, cardWidth, 56);
     UIImageView *sym = [card viewWithTag:711];
     sym.frame = CGRectMake(16, 17, 22, 22);
     sym.image = [UIImage systemImageNamed:[self sectionSymbols][indexPath.row]];
     UILabel *title = [card viewWithTag:712];
-    title.frame = CGRectMake(52, 0, card.bounds.size.width - 140, 56);
+    title.frame = CGRectMake(52, 0, cardWidth - 140, 56);
     title.text = [self titleForSection:indexPath.row];
     UILabel *count = [card viewWithTag:713];
-    count.frame = CGRectMake(card.bounds.size.width - 74, 0, 34, 56);
+    count.frame = CGRectMake(cardWidth - 74, 0, 34, 56);
     count.text = [NSString stringWithFormat:@"%lu", (unsigned long)self.settingSections[indexPath.row].count];
     UIImageView *chev = [card viewWithTag:714];
-    chev.frame = CGRectMake(card.bounds.size.width - 34, 19, 14, 18);
+    chev.frame = CGRectMake(cardWidth - 34, 19, 14, 18);
     return cell;
 }
 
@@ -1016,6 +1023,7 @@ typedef NS_ENUM(NSInteger, DYYYSettingViewMode) {
         card.layer.cornerRadius = 12;
         card.layer.masksToBounds = YES;
         card.tag = 720;
+        card.autoresizingMask = UIViewAutoresizingFlexibleWidth;
         [cell.contentView addSubview:card];
 
         UIView *iconView = [[UIView alloc] init];
@@ -1032,11 +1040,20 @@ typedef NS_ENUM(NSInteger, DYYYSettingViewMode) {
         titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightMedium];
         titleLabel.textColor = DYYYInk;
         titleLabel.tag = 723;
+        titleLabel.adjustsFontSizeToFitWidth = YES;
+        titleLabel.minimumScaleFactor = 0.75;
+        titleLabel.autoresizingMask = UIViewAutoresizingFlexibleWidth;
         [card addSubview:titleLabel];
+
+        UIView *slot = [[UIView alloc] init];
+        slot.tag = 730;
+        slot.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
+        [card addSubview:slot];
     }
 
+    CGFloat cardWidth = CGRectGetWidth(tableView.bounds) - 32;
     UIView *card = [cell.contentView viewWithTag:720];
-    card.frame = CGRectMake(16, 3, cell.contentView.bounds.size.width - 32, 50);
+    card.frame = CGRectMake(16, 3, cardWidth, 50);
     UIView *iconView = [card viewWithTag:721];
     iconView.frame = CGRectMake(12, 14, 22, 22);
     iconView.backgroundColor = (ip.row % 2 == 0) ? [UIColor colorWithRed:231/255.0 green:240/255.0 blue:235/255.0 alpha:0.9]
@@ -1045,16 +1062,25 @@ typedef NS_ENUM(NSInteger, DYYYSettingViewMode) {
     iconSymbol.frame = CGRectMake(4, 4, 14, 14);
     iconSymbol.image = [UIImage systemImageNamed:[self sectionSymbols][ip.section]];
     UILabel *titleLabel = [card viewWithTag:723];
-    titleLabel.frame = CGRectMake(44, 0, card.bounds.size.width - 170, 50);
-    titleLabel.text = item.title;
 
+    UIView *slot = [card viewWithTag:730];
+    for (UIView *old in [slot.subviews copy]) {
+        [old removeFromSuperview];
+    }
+    cell.accessoryView = nil;
+    cell.accessoryType = UITableViewCellAccessoryNone;
+
+    CGFloat controlWidth = 0;
+    CGFloat controlHeight = 44;
     if (item.type == DYYYSettingItemTypeSwitch) {
-        UISwitch *switchView = [[UISwitch alloc] init];
+        UISwitch *switchView = [[UISwitch alloc] initWithFrame:CGRectMake(0, 0, 51, 31)];
         [switchView setOn:[[NSUserDefaults standardUserDefaults] boolForKey:item.key]];
         switchView.onTintColor = DYYYAccent;
         [switchView addTarget:self action:@selector(switchToggled:) forControlEvents:UIControlEventValueChanged];
         switchView.tag = ip.section * 1000 + ip.row;
-        cell.accessoryView = switchView;
+        [slot addSubview:switchView];
+        controlWidth = 51;
+        controlHeight = 31;
     } else if (item.type == DYYYSettingItemTypeTextField) {
         UITextField *textField = [[UITextField alloc] initWithFrame:CGRectMake(0, 0, 104, 30)];
         textField.borderStyle = UITextBorderStyleRoundedRect;
@@ -1067,33 +1093,48 @@ typedef NS_ENUM(NSInteger, DYYYSettingViewMode) {
         textField.font = [UIFont systemFontOfSize:13];
         [textField addTarget:self action:@selector(textFieldDidChange:) forControlEvents:UIControlEventEditingDidEnd];
         textField.tag = ip.section * 1000 + ip.row;
-        cell.accessoryView = textField;
+        [slot addSubview:textField];
+        controlWidth = 104;
+        controlHeight = 30;
     } else if (item.type == DYYYSettingItemTypePicker) {
         id currentValue = [[NSUserDefaults standardUserDefaults] objectForKey:item.key];
         if (!currentValue) {
             currentValue = [self defaultValueForKey:item.key];
         }
-        UILabel *pickerLabel = [[UILabel alloc] initWithFrame:CGRectMake(0, 0, 72, 44)];
+        UIView *container = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 100, 44)];
+        UILabel *pickerLabel = [[UILabel alloc] initWithFrame:CGRectMake(0, 0, 78, 44)];
         pickerLabel.text = [self displayValueForKey:item.key value:currentValue];
         pickerLabel.textColor = DYYYGold;
         pickerLabel.font = [UIFont systemFontOfSize:13];
         pickerLabel.textAlignment = NSTextAlignmentRight;
-        UIView *container = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 90, 44)];
-        pickerLabel.frame = CGRectMake(0, 0, 62, 44);
+        pickerLabel.adjustsFontSizeToFitWidth = YES;
+        pickerLabel.minimumScaleFactor = 0.7;
         [container addSubview:pickerLabel];
         UIImageView *chev = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.right"]];
         chev.tintColor = DYYYGoldLight;
-        chev.frame = CGRectMake(70, 15, 10, 14);
+        chev.frame = CGRectMake(82, 15, 10, 14);
         [container addSubview:chev];
-        cell.accessoryView = container;
-    } else {
-        cell.accessoryView = nil;
+        [slot addSubview:container];
+        controlWidth = 100;
+        controlHeight = 44;
     }
+    slot.frame = CGRectMake(cardWidth - 12 - controlWidth, (50 - controlHeight) / 2, controlWidth, controlHeight);
+    titleLabel.frame = CGRectMake(44, 0, cardWidth - 44 - 12 - controlWidth - 10, 50);
+    titleLabel.text = item.title;
     return cell;
 }
 
 - (CGFloat)tableView:(UITableView *)tableView heightForRowAtIndexPath:(NSIndexPath *)indexPath {
     return self.viewMode == DYYYSettingViewModeDirectory ? 64 : 56;
+}
+
+- (void)tableView:(UITableView *)tableView willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)indexPath {
+    CGFloat cardWidth = CGRectGetWidth(tableView.bounds) - 32;
+    NSInteger tag = (self.viewMode == DYYYSettingViewModeDirectory) ? 710 : 720;
+    UIView *card = [cell.contentView viewWithTag:tag];
+    if (card && CGRectGetWidth(card.frame) != cardWidth) {
+        card.frame = CGRectMake(16, CGRectGetMinY(card.frame), cardWidth, CGRectGetHeight(card.frame));
+    }
 }
 
 #pragma mark - UITableViewDelegate
