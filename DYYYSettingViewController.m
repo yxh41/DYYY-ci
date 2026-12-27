@@ -718,6 +718,7 @@ typedef NS_ENUM(NSInteger, DYYYSettingViewMode) {
     UILabel *infoLabel = [[UILabel alloc] initWithFrame:CGRectMake(16, 12, MAX(80, w - 16 - 62), 28)];
     infoLabel.text = [NSString stringWithFormat:@"%ld 项设置 · %ld 项已开启",
                       (long)[self totalItemCount], (long)[self enabledSwitchCount]];
+    infoLabel.accessibilityLabel = @"DYYY 设 置";
     infoLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightMedium];
     infoLabel.textColor = DYYYGold;
     infoLabel.adjustsFontSizeToFitWidth = YES;
