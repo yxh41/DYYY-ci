@@ -1,4 +1,5 @@
 #import "DYYYUtils.h"
+#import "DYYYPaths.h"
 #import <AVFoundation/AVFoundation.h>
 #import <ImageIO/ImageIO.h>
 #import <MobileCoreServices/UTCoreTypes.h>
@@ -36,7 +37,7 @@ static NSString *DYYYRuntimeLogFilePath(void) {
     static NSString *logPath = nil;
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-      NSString *logsDirectory = [NSTemporaryDirectory() stringByAppendingPathComponent:@"DYYYLogs"];
+      NSString *logsDirectory = [DYYYPaths logsDir];
       [[NSFileManager defaultManager] createDirectoryAtPath:logsDirectory
                                 withIntermediateDirectories:YES
                                                  attributes:nil
@@ -1484,11 +1485,7 @@ void DYYYDumpMethodsContaining(NSString *className, NSString *mustContain) {
 // MARK: - Cache Utilities
 
 + (NSString *)cacheDirectory {
-    NSString *tmpDir = NSTemporaryDirectory();
-    if (!tmpDir) {
-        tmpDir = @"/tmp";
-    }
-    NSString *cacheDir = [tmpDir stringByAppendingPathComponent:@"DYYY"];
+    NSString *cacheDir = [DYYYPaths tempDir];
 
     NSFileManager *fileManager = [NSFileManager defaultManager];
     BOOL isDir = NO;

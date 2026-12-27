@@ -1,5 +1,6 @@
 #import "DYYYSelfTest.h"
 #import "DYYYConstants.h"
+#import "DYYYPaths.h"
 #import <objc/runtime.h>
 
 #pragma mark - 233 项设置 key 清单（由 DYYYSettingViewController.m 自动提取，b36）
@@ -338,26 +339,58 @@ static DYYYSelfTestResult *DYYYTestDefaultsWritable(void) {
 }
 
 static DYYYSelfTestResult *DYYYTestFileSystem(void) {
-    NSString *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
-    if (!docs) {
-        return DYYYMakeResult(@"文件系统", @"fs", @"基础", DYYYSelfTestStatusFail, @"无法定位 Documents 目录");
-    }
-    NSString *dir = [docs stringByAppendingPathComponent:@"DYYY"];
+    [DYYYPaths runLegacyMigrationIfNeeded];
+    NSString *dir = [DYYYPaths dyyyRootDir];
     NSError *err = nil;
     [[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:&err];
     if (err) {
         return DYYYMakeResult(@"文件系统", @"fs", @"基础", DYYYSelfTestStatusFail,
                               [NSString stringWithFormat:@"创建 Documents/DYYY 失败: %@", err.localizedDescription]);
     }
-    NSString *probe = [dir stringByAppendingPathComponent:@".selftest_probe"];
+    NSString *probe = [[DYYYPaths tempDir] stringByAppendingPathComponent:@".selftest_probe"];
+    [[NSFileManager defaultManager] createDirectoryAtPath:[DYYYPaths tempDir] withIntermediateDirectories:YES attributes:nil error:nil];
     BOOL writable = [@"ok" writeToFile:probe atomically:YES encoding:NSUTF8StringEncoding error:&err];
     [[NSFileManager defaultManager] removeItemAtPath:probe error:nil];
     if (writable) {
         return DYYYMakeResult(@"文件系统", @"fs", @"基础", DYYYSelfTestStatusPass,
-                              [NSString stringWithFormat:@"Documents/DYYY 可读写: %@", dir]);
+                              [NSString stringWithFormat:@"Documents/DYYY 与临时缓存目录可读写: %@", dir]);
     }
     return DYYYMakeResult(@"文件系统", @"fs", @"基础", DYYYSelfTestStatusFail,
                           [NSString stringWithFormat:@"目录不可写: %@", err.localizedDescription]);
+}
+
+static DYYYSelfTestResult *DYYYTestPathsLayout(void) {
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSArray<NSString *> *dirs = @[[DYYYPaths iconsDir], [DYYYPaths abTestDir],
+                                  [DYYYPaths backupDir], [DYYYPaths dataDir],
+                                  [DYYYPaths tempDir], [DYYYPaths logsDir]];
+    NSMutableArray *missing = [NSMutableArray array];
+    for (NSString *d in dirs) {
+        BOOL isDir = NO;
+        if (![fm fileExistsAtPath:d isDirectory:&isDir] || !isDir) {
+            [missing addObject:d.lastPathComponent];
+        }
+    }
+    NSArray<NSString *> *legacy = [fm contentsOfDirectoryAtPath:[DYYYPaths dyyyRootDir] error:nil];
+    NSMutableArray *stray = [NSMutableArray array];
+    for (NSString *name in legacy) {
+        NSString *ext = name.pathExtension.lowercaseString;
+        if ([@[@"png", @"gif", @"jpg", @"jpeg", @"json"] containsObject:ext]) {
+            [stray addObject:name];
+        }
+    }
+    NSString *detail = [NSString stringWithFormat:@"分类目录 %lu/%lu 就绪；备份目录 %@；旧根目录待迁移文件 %lu 个",
+                        (unsigned long)(dirs.count - missing.count), (unsigned long)dirs.count,
+                        [DYYYPaths backupDir], (unsigned long)stray.count];
+    if (missing.count) {
+        return DYYYMakeResult(@"路径规范化", @"paths", @"基础", DYYYSelfTestStatusWarn,
+                              [NSString stringWithFormat:@"%@；缺失目录: %@", detail, [missing componentsJoinedByString:@", "]]);
+    }
+    if (stray.count) {
+        return DYYYMakeResult(@"路径规范化", @"paths", @"基础", DYYYSelfTestStatusInfo,
+                              [NSString stringWithFormat:@"%@；残留: %@", detail, [stray componentsJoinedByString:@", "]]);
+    }
+    return DYYYMakeResult(@"路径规范化", @"paths", @"基础", DYYYSelfTestStatusPass, detail);
 }
 
 static DYYYSelfTestResult *DYYYTestHostClasses(void) {
@@ -730,6 +763,7 @@ static NSString *DYYYMarkForStatus(NSInteger status) {
     [tests addObject:^DYYYSelfTestResult *(void){ return DYYYTestEnvironment(); }];
     [tests addObject:^DYYYSelfTestResult *(void){ return DYYYTestDefaultsWritable(); }];
     [tests addObject:^DYYYSelfTestResult *(void){ return DYYYTestFileSystem(); }];
+    [tests addObject:^DYYYSelfTestResult *(void){ return DYYYTestPathsLayout(); }];
     [tests addObject:^DYYYSelfTestResult *(void){ return DYYYTestHostClasses(); }];
 
     for (NSDictionary *sec in DYYYSelfTestCatalog()) {

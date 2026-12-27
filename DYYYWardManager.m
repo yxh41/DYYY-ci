@@ -1,4 +1,5 @@
 #import "DYYYWardManager.h"
+#import "DYYYPaths.h"
 
 static NSString *const kDYYYWardFileName = @"wards.json";
 static NSString *const kDYYYWardCategoryFileName = @"wards_categories.json";
@@ -20,8 +21,7 @@ static NSString *const kDYYYWardCategoryFileName = @"wards_categories.json";
     static NSString *dir = nil;
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        NSString *documents = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) firstObject];
-        dir = [documents stringByAppendingPathComponent:@"DYYY"];
+        dir = [DYYYPaths dataDir];
         [[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
     });
     return dir;

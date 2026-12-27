@@ -1,6 +1,7 @@
 #import "DYYYABTestHook.h"
 #import "DYYYConstants.h"
 #import "DYYYUtils.h"
+#import "DYYYPaths.h"
 #import <objc/runtime.h>
 
 static BOOL s_abTestBlockEnabled = NO;
@@ -215,10 +216,8 @@ static void DYYYApplyTabBarHeightToCurrentABTestDataIfNeeded(void) {
     dispatch_async(DYYYABTestQueue(), ^{
       dispatch_once(&s_loadOnceToken, ^{
         // 获取存储路径
-        NSArray *paths = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES);
-        NSString *documentsDirectory = [paths firstObject];
-        NSString *dyyyFolderPath = [documentsDirectory stringByAppendingPathComponent:@"DYYY"];
-        NSString *jsonFilePath = [dyyyFolderPath stringByAppendingPathComponent:@"abtest_data_fixed.json"];
+        NSString *dyyyFolderPath = [DYYYPaths abTestDir];
+        NSString *jsonFilePath = [DYYYPaths pathForABTestFile:@"abtest_data_fixed.json"];
 
         // 确保目录存在
         NSFileManager *fileManager = [NSFileManager defaultManager];
@@ -359,9 +358,7 @@ static void DYYYApplyTabBarHeightToCurrentABTestDataIfNeeded(void) {
                                                                              validationError = [NSError errorWithDomain:@"com.dyyy.remoteconfig" code:-1 userInfo:@{NSLocalizedDescriptionKey : @"配置格式错误"}];
                                                                          }
                                                                      } else {
-                                                                         NSArray *paths = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES);
-                                                                         NSString *documentsDirectory = [paths firstObject];
-                                                                         NSString *dyyyFolderPath = [documentsDirectory stringByAppendingPathComponent:@"DYYY"];
+                                                                         NSString *dyyyFolderPath = [DYYYPaths abTestDir];
                                                                          NSString *jsonFilePath = [dyyyFolderPath stringByAppendingPathComponent:@"abtest_data_fixed.json"];
                                                                          [[NSFileManager defaultManager] createDirectoryAtPath:dyyyFolderPath withIntermediateDirectories:YES attributes:nil error:nil];
                                                                          NSData *existingData = [NSData dataWithContentsOfFile:jsonFilePath];

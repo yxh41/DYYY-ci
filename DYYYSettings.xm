@@ -16,6 +16,7 @@
 #import "DYYYConstants.h"
 #import "DYYYSettingsHelper.h"
 #import "DYYYUtils.h"
+#import "DYYYPaths.h"
 
 @class DYYYIconOptionsDialogView;
 static void showIconOptionsDialog(NSString *title, UIImage *previewImage, NSString *saveFilename, void (^onClear)(void), void (^onSelect)(void));
@@ -2274,10 +2275,7 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
           }
 
           NSFileManager *fileManager = [NSFileManager defaultManager];
-          NSArray *paths = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES);
-          NSString *documentsDirectory = [paths firstObject];
-          NSString *dyyyFolderPath = [documentsDirectory stringByAppendingPathComponent:@"DYYY"];
-          NSString *jsonFilePath = [dyyyFolderPath stringByAppendingPathComponent:@"abtest_data_fixed.json"];
+          NSString *jsonFilePath = [DYYYPaths pathForABTestFile:@"abtest_data_fixed.json"];
 
           NSString *loadingStatus = [DYYYABTestHook isLocalConfigLoaded] ? @"已加载：" : @"未加载：";
 
@@ -2578,11 +2576,7 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
               item.cellTappedBlock = ^{
                 if (!item.isEnable)
                     return;
-                NSArray *paths = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES);
-                NSString *documentsDirectory = [paths firstObject];
-
-                NSString *dyyyFolderPath = [documentsDirectory stringByAppendingPathComponent:@"DYYY"];
-                NSString *jsonFilePath = [dyyyFolderPath stringByAppendingPathComponent:@"abtest_data_fixed.json"];
+                NSString *jsonFilePath = [DYYYPaths pathForABTestFile:@"abtest_data_fixed.json"];
 
                 NSData *jsonData = [NSData dataWithContentsOfFile:jsonFilePath];
                 if (!jsonData) {
@@ -2658,9 +2652,7 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
 
                       NSURL *sourceURL = url; // 用户选择的源文件 URL
 
-                      NSArray *paths = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES);
-                      NSString *documentsDirectory = [paths firstObject];
-                      NSString *dyyyFolderPath = [documentsDirectory stringByAppendingPathComponent:@"DYYY"];
+                      NSString *dyyyFolderPath = [DYYYPaths abTestDir];
                       NSURL *destinationURL = [NSURL fileURLWithPath:[dyyyFolderPath stringByAppendingPathComponent:@"abtest_data_fixed.json"]];
 
                       NSFileManager *fileManager = [NSFileManager defaultManager];
@@ -2728,10 +2720,7 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
               item.cellTappedBlock = ^{
                 if (!item.isEnable)
                     return;
-                NSArray *paths = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES);
-                NSString *documentsDirectory = [paths firstObject];
-                NSString *dyyyFolderPath = [documentsDirectory stringByAppendingPathComponent:@"DYYY"];
-                NSString *configPath = [dyyyFolderPath stringByAppendingPathComponent:@"abtest_data_fixed.json"];
+                NSString *configPath = [DYYYPaths pathForABTestFile:@"abtest_data_fixed.json"];
 
                 if ([[NSFileManager defaultManager] fileExistsAtPath:configPath]) {
                     NSError *error = nil;
@@ -3373,8 +3362,7 @@ speedSettingsItem.detail = trimmedText;
       }
 
       // 查找并添加图标文件
-      NSString *documentsPath = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) firstObject];
-      NSString *dyyyFolderPath = [documentsPath stringByAppendingPathComponent:@"DYYY"];
+      NSString *dyyyFolderPath = [DYYYPaths iconsDir];
 
       NSArray *iconFileNames = @[ @"like_before.png", @"like_after.png", @"comment.png", @"unfavorite.png", @"favorite.png", @"share.png", @"tab_plus.png", @"qingping.gif" ];
 
@@ -3411,32 +3399,26 @@ speedSettingsItem.detail = trimmedText;
       [formatter setDateFormat:@"yyyyMMdd_HHmmss"];
       NSString *timestamp = [formatter stringFromDate:[NSDate date]];
       NSString *backupFileName = [NSString stringWithFormat:@"DYYY_Backup_%@.json", timestamp];
-      NSString *tempFilePath = [DYYYUtils cachePathForFilename:backupFileName];
+      NSString *backupDir = [DYYYPaths backupDir];
+      NSFileManager *fileManager = [NSFileManager defaultManager];
+      NSError *dirError = nil;
+      if (![fileManager fileExistsAtPath:backupDir]) {
+          [fileManager createDirectoryAtPath:backupDir withIntermediateDirectories:YES attributes:nil error:&dirError];
+      }
+      if (dirError) {
+          [DYYYUtils showToast:@"备份失败：无法创建备份目录"];
+          return;
+      }
+      NSString *backupFilePath = [backupDir stringByAppendingPathComponent:backupFileName];
 
-      BOOL success = [sortedJsonData writeToFile:tempFilePath atomically:YES];
+      BOOL success = [sortedJsonData writeToFile:backupFilePath atomically:YES];
 
       if (!success) {
-          [DYYYUtils showToast:@"备份失败：无法创建临时文件"];
+          [DYYYUtils showToast:@"备份失败：无法写入备份文件"];
           return;
       }
 
-      // 创建文档选择器让用户选择保存位置
-      NSURL *tempFileURL = [NSURL fileURLWithPath:tempFilePath];
-      UIDocumentPickerViewController *documentPicker = [[UIDocumentPickerViewController alloc] initWithURLs:@[ tempFileURL ] inMode:UIDocumentPickerModeExportToService];
-
-      DYYYBackupPickerDelegate *pickerDelegate = [[DYYYBackupPickerDelegate alloc] init];
-      pickerDelegate.tempFilePath = tempFilePath; // 设置临时文件路径
-      pickerDelegate.completionBlock = ^(NSURL *url) {
-        // 备份成功
-        [DYYYUtils showToast:@"备份成功"];
-      };
-
-      static char kDYYYBackupPickerDelegateKey;
-      documentPicker.delegate = pickerDelegate;
-      objc_setAssociatedObject(documentPicker, &kDYYYBackupPickerDelegateKey, pickerDelegate, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-
-      UIViewController *topVC = topView();
-      [topVC presentViewController:documentPicker animated:YES completion:nil];
+      [DYYYUtils showToast:[NSString stringWithFormat:@"备份成功：%@", backupFileName]];
     };
     [backupItems addObject:backupItem];
 
@@ -3453,6 +3435,11 @@ speedSettingsItem.detail = trimmedText;
     restoreItem.cellTappedBlock = ^{
       UIDocumentPickerViewController *documentPicker = [[UIDocumentPickerViewController alloc] initWithDocumentTypes:@[ @"public.json", @"public.text" ] inMode:UIDocumentPickerModeImport];
       documentPicker.allowsMultipleSelection = NO;
+      NSString *backupDir = [DYYYPaths backupDir];
+      [[NSFileManager defaultManager] createDirectoryAtPath:backupDir withIntermediateDirectories:YES attributes:nil error:nil];
+      if (@available(iOS 13.0, *)) {
+          documentPicker.directoryURL = [NSURL fileURLWithPath:backupDir isDirectory:YES];
+      }
 
       // 设置委托
       DYYYBackupPickerDelegate *pickerDelegate = [[DYYYBackupPickerDelegate alloc] init];
@@ -3486,8 +3473,7 @@ speedSettingsItem.detail = trimmedText;
 
           NSDictionary *iconBase64Dict = dyyySettings[@"DYYYIconsBase64"];
           if (iconBase64Dict && [iconBase64Dict isKindOfClass:[NSDictionary class]]) {
-              NSString *documentsPath = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) firstObject];
-              NSString *dyyyFolderPath = [documentsPath stringByAppendingPathComponent:@"DYYY"];
+              NSString *dyyyFolderPath = [DYYYPaths iconsDir];
               NSFileManager *fileManager = [NSFileManager defaultManager];
 
               if (![fileManager fileExistsAtPath:dyyyFolderPath]) {

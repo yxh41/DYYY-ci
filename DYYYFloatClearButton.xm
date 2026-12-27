@@ -7,6 +7,7 @@
 #import "DYYYFloatSpeedButton.h"
 #import "DYYYFloatClearButton.h"
 #import "DYYYUtils.h"
+#import "DYYYPaths.h"
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
@@ -422,8 +423,7 @@ void initTargetClassNames(void) {
 }
 
 - (void)loadIcons {
-    NSString *documentsPath = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
-    NSString *iconPath = [documentsPath stringByAppendingPathComponent:@"DYYY/qingping.gif"];
+    NSString *iconPath = [DYYYPaths pathForIconFile:@"qingping.gif"];
     NSData *gifData = [NSData dataWithContentsOfFile:iconPath];
 
     NSArray<UIImage *> *frames = nil;

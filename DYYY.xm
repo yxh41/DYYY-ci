@@ -28,6 +28,7 @@
 #import "DYYYSettingViewController.h"
 #import "DYYYToast.h"
 #import "DYYYUtils.h"
+#import "DYYYPaths.h"
 // b8 移植的四个模块（入口函数在下方 %ctor 里调用）
 #import "DYYYHideCommentAIAnalysisHooks.h"
 #import "DYYYMiniProgramRewardBypass.h"
@@ -108,8 +109,7 @@ static NSString *DYYYCustomAssetsDirectory(void) {
     static dispatch_once_t onceToken;
 
     dispatch_once(&onceToken, ^{
-      NSString *documentsPath = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) firstObject];
-      customDirectory = [documentsPath stringByAppendingPathComponent:@"DYYY"];
+      customDirectory = [DYYYPaths iconsDir];
       [[NSFileManager defaultManager] createDirectoryAtPath:customDirectory withIntermediateDirectories:YES attributes:nil error:nil];
     });
 
@@ -12377,6 +12377,9 @@ static BOOL DYYYFeedNowPlayingAllowed(void) {
 %end
 
 %ctor {
+    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+        [DYYYPaths runLegacyMigrationIfNeeded];
+    });
     if (DYYYGetBool(@"DYYYShowPostDate")) {
         dispatch_async(DYYYPostDateInstallQueue(), ^{
             DYYYInstallDynamicPostDateHooks();
