@@ -139,7 +139,7 @@ typedef NS_ENUM(NSInteger, DYYYSettingViewMode) {
     [tintView.layer addSublayer:base];
 
     CAGradientLayer *warm = [CAGradientLayer layer];
-    warm.type = kCAGradientLayerTypeRadial;
+    warm.type = kCAGradientLayerRadial;
     warm.frame = CGRectMake(-80, -120, 380, 380);
     warm.colors = @[
         (id)[UIColor colorWithRed:255/255.0 green:214/255.0 blue:180/255.0 alpha:0.34].CGColor,
@@ -148,7 +148,7 @@ typedef NS_ENUM(NSInteger, DYYYSettingViewMode) {
     [tintView.layer addSublayer:warm];
 
     CAGradientLayer *cool = [CAGradientLayer layer];
-    cool.type = kCAGradientLayerTypeRadial;
+    cool.type = kCAGradientLayerRadial;
     cool.frame = CGRectMake(self.view.bounds.size.width - 240, self.view.bounds.size.height - 320, 420, 420);
     cool.colors = @[
         (id)[UIColor colorWithRed:186/255.0 green:216/255.0 blue:250/255.0 alpha:0.26].CGColor,
