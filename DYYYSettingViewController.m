@@ -1,3 +1,8 @@
+//
+//  DYYYSettingViewController.m
+//  b41: XUU² 弹窗设置页视觉风格（浅色渐变毛玻璃卡片 + 徽标头 + 搜索 + 分组入口 + 底部图标栏）
+//  弹出方式仍由 DYYY.xm 的双指长按底部抽屉负责，本文件不改任何弹出逻辑与回调 API。
+//
 #import "DYYYSettingViewController.h"
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
@@ -6,15 +11,22 @@
 
 typedef NS_ENUM(NSInteger, DYYYSettingItemType) { DYYYSettingItemTypeSwitch, DYYYSettingItemTypeTextField, DYYYSettingItemTypePicker };
 
-/* 方案 D 青瓷雅集：米白底 + 白卡 + 青瓷绿 + 深墨字（宏名沿用，语义换色） */
-#define DYYYInk        [UIColor colorWithRed:38/255.0  green:59/255.0  blue:53/255.0 alpha:1.0]   /* 深墨 #263B35 主文字/标题 */
-#define DYYYCinnabar   [UIColor colorWithRed:74/255.0  green:140/255.0 blue:122/255.0 alpha:1.0]   /* 青瓷绿 #4A8C7A 强调/开关/印章 */
-#define DYYYGold       [UIColor colorWithRed:110/255.0 green:139/255.0 blue:130/255.0 alpha:1.0]   /* #6E8B82 分组头字 */
-#define DYYYGoldDim    [UIColor colorWithRed:175/255.0 green:194/255.0 blue:184/255.0 alpha:1.0]   /* #AFC2B8 描边/细线 */
-#define DYYYPaper      [UIColor colorWithRed:237/255.0 green:241/255.0 blue:236/255.0 alpha:1.0]   /* #EDF1EC 米白底 */
-#define DYYYGoldLight  [UIColor colorWithRed:143/255.0 green:166/255.0 blue:157/255.0 alpha:1.0]   /* #8FA69D 次要字 */
-#define DYYYCellInk    [UIColor colorWithRed:255/255.0 green:255/255.0 blue:255/255.0 alpha:1.0]   /* #FFFFFF 白卡 */
-#define DYYYMuted      [UIColor colorWithRed:110/255.0 green:139/255.0 blue:130/255.0 alpha:1.0]   /* #6E8B82 页脚副字 */
+typedef NS_ENUM(NSInteger, DYYYSettingViewMode) {
+    DYYYSettingViewModeDirectory = 0,
+    DYYYSettingViewModeGroup,
+    DYYYSettingViewModeSearch
+};
+
+/* b41：浅色柔和毛玻璃卡片配色（图 1 风格） */
+#define DYYYInk        [UIColor colorWithRed:28/255.0  green:28/255.0  blue:30/255.0  alpha:1.0]   /* 主文字 */
+#define DYYYCinnabar   [UIColor colorWithRed:52/255.0  green:199/255.0 blue:89/255.0  alpha:1.0]   /* 在线绿点 */
+#define DYYYGold       [UIColor colorWithRed:99/255.0  green:99/255.0  blue:104/255.0 alpha:1.0]   /* 次要文字 */
+#define DYYYGoldDim    [UIColor colorWithRed:210/255.0 green:210/255.0 blue:214/255.0 alpha:1.0]   /* 细线 */
+#define DYYYPaper      [UIColor colorWithRed:248/255.0 green:247/255.0 blue:250/255.0 alpha:1.0]   /* 浅色底 */
+#define DYYYGoldLight  [UIColor colorWithRed:146/255.0 green:146/255.0 blue:152/255.0 alpha:1.0]   /* 说明文字 */
+#define DYYYCellInk    [UIColor colorWithWhite:1.0 alpha:0.68]                                     /* 半透明白卡 */
+#define DYYYMuted      [UIColor colorWithRed:146/255.0 green:146/255.0 blue:152/255.0 alpha:1.0]
+#define DYYYAccent     [UIColor colorWithRed:74/255.0  green:140/255.0 blue:122/255.0 alpha:1.0]   /* 开关/强调，与抽屉手柄呼应 */
 
 @interface DYYYSettingItem : NSObject
 
@@ -45,16 +57,22 @@ typedef NS_ENUM(NSInteger, DYYYSettingItemType) { DYYYSettingItemTypeSwitch, DYY
 
 @end
 
-@interface DYYYSettingViewController () <UITableViewDelegate, UITableViewDataSource>
+@interface DYYYSettingViewController () <UITableViewDelegate, UITableViewDataSource, UITextFieldDelegate>
 
 @property(nonatomic, strong) UITableView *tableView;
 @property(nonatomic, strong) NSArray<NSArray<DYYYSettingItem *> *> *settingSections;
-@property(nonatomic, strong) UILabel *footerLabel;
 @property(nonatomic, strong) NSMutableArray<NSString *> *sectionTitles;
-@property(nonatomic, strong) NSMutableSet *expandedSections;
 @property(nonatomic, strong) UIVisualEffectView *blurEffectView;
-@property(nonatomic, strong) UIVisualEffectView *vibrancyEffectView;
 @property(nonatomic, assign) BOOL isAgreementShown;
+
+@property(nonatomic, assign) DYYYSettingViewMode viewMode;
+@property(nonatomic, assign) NSInteger activeGroupIndex;
+@property(nonatomic, strong) NSArray<NSIndexPath *> *searchResults;
+@property(nonatomic, strong) UITextField *searchField;
+@property(nonatomic, strong) UIView *directoryHeader;
+@property(nonatomic, strong) UIView *directoryFooter;
+@property(nonatomic, strong) UIView *subHeader;
+@property(nonatomic, strong) UIView *subFooter;
 
 @end
 
@@ -64,8 +82,9 @@ typedef NS_ENUM(NSInteger, DYYYSettingItemType) { DYYYSettingItemTypeSwitch, DYY
     [super viewDidLoad];
 
     self.title = @"DYYY设置";
-    self.expandedSections = [NSMutableSet set];
+    self.viewMode = DYYYSettingViewModeDirectory;
     self.isAgreementShown = NO;
+    self.searchResults = @[];
 
     [self setupAppearance];
     [self setupBlurEffect];
@@ -73,23 +92,11 @@ typedef NS_ENUM(NSInteger, DYYYSettingItemType) { DYYYSettingItemTypeSwitch, DYY
     [self setupDefaultValues];
     [self setupSettingItems];
     [self setupSectionTitles];
-    [self setupFooterLabel];
-    [self addTitleGradientAnimation];
-}
-
-- (void)setupDefaultValues {
-    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-
-    // 如果快捷倍速数值未设置，设置默认值
-    if (![defaults objectForKey:@"DYYYSpeedSettings"]) {
-        [defaults setObject:@"1.0,1.25,1.5,2.0" forKey:@"DYYYSpeedSettings"];
-    }
-
-    // 如果按钮大小未设置，设置默认值
-    if (![defaults objectForKey:@"DYYYSpeedButtonSize"]) {
-        [defaults setFloat:32.0 forKey:@"DYYYSpeedButtonSize"];
-    }
-
+    [self setupDirectoryHeader];
+    [self setupDirectoryFooter];
+    [self setupSubHeader];
+    [self setupSubFooter];
+    [self applyCurrentModeChrome];
 }
 
 - (void)viewDidAppear:(BOOL)animated {
@@ -102,11 +109,11 @@ typedef NS_ENUM(NSInteger, DYYYSettingItemType) { DYYYSettingItemTypeSwitch, DYY
 }
 
 - (void)setupAppearance {
-    self.navigationController.navigationBar.barTintColor = DYYYPaper;
-    self.navigationController.navigationBar.tintColor = DYYYCinnabar;
-    self.navigationController.navigationBar.largeTitleTextAttributes = @{NSForegroundColorAttributeName : DYYYInk};
-    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
-    self.navigationController.navigationBar.prefersLargeTitles = YES;
+    self.view.backgroundColor = [UIColor clearColor];
+    [self.navigationController.navigationBar setBackgroundImage:[[UIImage alloc] init] forBarMetrics:UIBarMetricsDefault];
+    self.navigationController.navigationBar.shadowImage = [[UIImage alloc] init];
+    self.navigationController.navigationBar.tintColor = DYYYInk;
+    self.navigationController.navigationBar.prefersLargeTitles = NO;
 }
 
 - (void)setupBlurEffect {
@@ -114,30 +121,52 @@ typedef NS_ENUM(NSInteger, DYYYSettingItemType) { DYYYSettingItemTypeSwitch, DYY
     self.blurEffectView = [[UIVisualEffectView alloc] initWithEffect:blurEffect];
     self.blurEffectView.frame = self.view.bounds;
     self.blurEffectView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    [self.view addSubview:self.blurEffectView];
+    [self.view insertSubview:self.blurEffectView atIndex:0];
 
-    UIVibrancyEffect *vibrancyEffect = [UIVibrancyEffect effectForBlurEffect:blurEffect];
-    self.vibrancyEffectView = [[UIVisualEffectView alloc] initWithEffect:vibrancyEffect];
-    self.vibrancyEffectView.frame = self.blurEffectView.bounds;
-    self.vibrancyEffectView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    [self.blurEffectView.contentView addSubview:self.vibrancyEffectView];
+    /* 柔和斜向渐变 + 两团低饱和弥散色晕（图 1 的浅色玻璃质感） */
+    UIView *tintView = [[UIView alloc] initWithFrame:self.view.bounds];
+    tintView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    tintView.backgroundColor = [UIColor clearColor];
+    CAGradientLayer *base = [CAGradientLayer layer];
+    base.frame = self.view.bounds;
+    base.colors = @[
+        (id)[UIColor colorWithRed:250/255.0 green:248/255.0 blue:252/255.0 alpha:0.90].CGColor,
+        (id)[UIColor colorWithRed:244/255.0 green:246/255.0 blue:250/255.0 alpha:0.88].CGColor,
+        (id)[UIColor colorWithRed:253/255.0 green:243/255.0 blue:236/255.0 alpha:0.90].CGColor
+    ];
+    base.startPoint = CGPointMake(0, 0);
+    base.endPoint = CGPointMake(1, 1);
+    [tintView.layer addSublayer:base];
 
-    UIView *overlayView = [[UIView alloc] initWithFrame:self.view.bounds];
-    overlayView.backgroundColor = [UIColor colorWithRed:237/255.0 green:241/255.0 blue:236/255.0 alpha:0.97];
-    overlayView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    [self.view addSubview:overlayView];
+    CAGradientLayer *warm = [CAGradientLayer layer];
+    warm.type = kCAGradientLayerTypeRadial;
+    warm.frame = CGRectMake(-80, -120, 380, 380);
+    warm.colors = @[
+        (id)[UIColor colorWithRed:255/255.0 green:214/255.0 blue:180/255.0 alpha:0.34].CGColor,
+        (id)[UIColor clearColor].CGColor
+    ];
+    [tintView.layer addSublayer:warm];
+
+    CAGradientLayer *cool = [CAGradientLayer layer];
+    cool.type = kCAGradientLayerTypeRadial;
+    cool.frame = CGRectMake(self.view.bounds.size.width - 240, self.view.bounds.size.height - 320, 420, 420);
+    cool.colors = @[
+        (id)[UIColor colorWithRed:186/255.0 green:216/255.0 blue:250/255.0 alpha:0.26].CGColor,
+        (id)[UIColor clearColor].CGColor
+    ];
+    [tintView.layer addSublayer:cool];
+    [self.view insertSubview:tintView aboveSubview:self.blurEffectView];
 }
 
 - (void)setupTableView {
-    self.tableView = [[UITableView alloc] initWithFrame:self.view.bounds style:UITableViewStyleInsetGrouped];
+    self.tableView = [[UITableView alloc] initWithFrame:self.view.bounds style:UITableViewStylePlain];
     self.tableView.delegate = self;
     self.tableView.dataSource = self;
     self.tableView.backgroundColor = [UIColor clearColor];
     self.tableView.separatorStyle = UITableViewCellSeparatorStyleNone;
-    // 底部抽屉（半屏 sheet）会改变 view 尺寸，表必须跟随父视图缩放，否则底部超出可视区
+    self.tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
     self.tableView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    self.tableView.contentInset = UIEdgeInsetsMake(26, 0, 0, 0);
-    self.tableView.sectionHeaderTopPadding = 0;
+    self.tableView.contentInset = UIEdgeInsetsMake(18, 0, 12, 0);
     [self.view addSubview:self.tableView];
 }
 
@@ -399,63 +428,6 @@ typedef NS_ENUM(NSInteger, DYYYSettingItemType) { DYYYSettingItemTypeSwitch, DYY
     self.sectionTitles = [@[ @"基本设置", @"界面设置", @"隐藏设置", @"顶栏移除", @"隐藏面板", @"面板设置", @"功能设置", @"悬浮按钮" ] mutableCopy];
 }
 
-- (void)setupFooterLabel {
-    CGFloat w = self.view.bounds.size.width;
-    UIView *footer = [[UIView alloc] initWithFrame:CGRectMake(0, 0, w, 150)];
-    footer.backgroundColor = [UIColor clearColor];
-
-    UILabel *devLabel = [[UILabel alloc] initWithFrame:CGRectMake(0, 20, w, 22)];
-    devLabel.text = @"Developer By @huamidev";
-    devLabel.textAlignment = NSTextAlignmentCenter;
-    devLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightRegular];
-    devLabel.textColor = DYYYGoldLight;
-    [footer addSubview:devLabel];
-
-    UILabel *verLabel = [[UILabel alloc] initWithFrame:CGRectMake(0, 46, w, 22)];
-    verLabel.text = [NSString stringWithFormat:@"Version: %@ (20261224)", DYYY_VERSION];
-    verLabel.textAlignment = NSTextAlignmentCenter;
-    verLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightRegular];
-    verLabel.textColor = DYYYGoldLight;
-    [footer addSubview:verLabel];
-
-    UIView *seal = [[UIView alloc] initWithFrame:CGRectMake((w - 40) / 2, 74, 40, 22)];
-    seal.backgroundColor = DYYYCinnabar;
-    seal.layer.cornerRadius = 10;
-    seal.layer.masksToBounds = YES;
-    UILabel *sealText = [[UILabel alloc] initWithFrame:seal.bounds];
-    sealText.text = @"DYYY";
-    sealText.textAlignment = NSTextAlignmentCenter;
-    UIFont *sealFont = [UIFont fontWithName:@"STSong" size:12];
-    sealText.font = sealFont ?: [UIFont systemFontOfSize:12 weight:UIFontWeightMedium];
-    sealText.textColor = [UIColor whiteColor];
-    [seal addSubview:sealText];
-    [footer addSubview:seal];
-
-#ifndef DYYY_RELEASE_BUILD
-    UIButton *selfTestButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    selfTestButton.frame = CGRectMake((w - 128) / 2, 108, 128, 32);
-    [selfTestButton setTitle:@"一键自检" forState:UIControlStateNormal];
-    [selfTestButton setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
-    selfTestButton.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
-    selfTestButton.backgroundColor = DYYYCinnabar;
-    selfTestButton.layer.cornerRadius = 16;
-    selfTestButton.clipsToBounds = YES;
-    [selfTestButton addTarget:self action:@selector(selfTestTapped) forControlEvents:UIControlEventTouchUpInside];
-    [footer addSubview:selfTestButton];
-#endif
-
-    self.tableView.tableFooterView = footer;
-}
-
-- (void)addTitleGradientAnimation {
-    UILabel *titleLabel = [[UILabel alloc] initWithFrame:CGRectMake(0, 0, 190, 30)];
-    titleLabel.text = @"DYYY 设 置";
-    titleLabel.textAlignment = NSTextAlignmentCenter;
-    UIFont *serif = [UIFont fontWithName:@"STSong" size:19];
-    titleLabel.font = serif ?: [UIFont systemFontOfSize:19 weight:UIFontWeightMedium];
-    titleLabel.textColor = DYYYInk;
-    self.navigationItem.titleView = titleLabel;
-}
 
 #pragma mark - Helper Methods
 
@@ -570,237 +542,277 @@ typedef NS_ENUM(NSInteger, DYYYSettingItemType) { DYYYSettingItemTypeSwitch, DYY
     [self presentViewController:alertController animated:YES completion:nil];
 }
 
-#pragma mark - UITableViewDataSource
 
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
-    return self.settingSections.count;
+#pragma mark - b41 视觉布局（图 1 XUU² 卡片风格）
+
+- (NSArray *)sectionSymbols {
+    return @[@"gearshape.2", @"rectangle.on.rectangle", @"eye.slash", @"minus.circle",
+             @"rectangle.badge.xmark", @"slider.horizontal.3", @"sparkles", @"circle.circle"];
 }
 
-- (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
-    switch (section) {
-        case 0:
-            return @"基本设置";
-        case 1:
-            return @"界面设置";
-        case 2:
-            return @"隐藏设置";
-        case 3:
-            return @"顶栏移除";
-        case 4:
-            return @"隐藏面板";
-        case 5:
-            return @"面板设置";
-        case 6:
-            return @"功能设置";
-        case 7:
-            return @"悬浮按钮";
-        default:
-            return @"";
-    }
+- (NSString *)titleForSection:(NSInteger)section {
+    return section < (NSInteger)self.sectionTitles.count ? self.sectionTitles[section] : @"";
 }
 
-- (UIView *)tableView:(UITableView *)tableView viewForHeaderInSection:(NSInteger)section {
-    UIView *headerView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, tableView.bounds.size.width, 44)];
-
-    UILabel *titleLabel = [[UILabel alloc] initWithFrame:CGRectMake(15, 0, headerView.bounds.size.width - 50, 44)];
-    titleLabel.text = [self tableView:tableView titleForHeaderInSection:section];
-    titleLabel.textColor = DYYYGold;
-    UIFont *headerFont = [UIFont fontWithName:@"STSong" size:16];
-    titleLabel.font = headerFont ?: [UIFont systemFontOfSize:16 weight:UIFontWeightMedium];
-    [headerView addSubview:titleLabel];
-
-    UIView *goldLine = [[UIView alloc] initWithFrame:CGRectMake(15, 43, headerView.bounds.size.width - 30, 0.5)];
-    goldLine.backgroundColor = DYYYGoldDim;
-    [headerView addSubview:goldLine];
-
-    UIImageView *arrowImageView = [[UIImageView alloc] initWithFrame:CGRectMake(titleLabel.frame.origin.x + titleLabel.frame.size.width - 30, 15, 14, 14)];
-    arrowImageView.image = [UIImage systemImageNamed:[self.expandedSections containsObject:@(section)] ? @"chevron.down" : @"chevron.right"];
-    arrowImageView.tintColor = DYYYCinnabar;
-    arrowImageView.tag = 100;
-    arrowImageView.contentMode = UIViewContentModeScaleAspectFit;
-    [headerView addSubview:arrowImageView];
-
-    UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
-    button.frame = headerView.bounds;
-    button.tag = section;
-    [button addTarget:self action:@selector(headerTapped:) forControlEvents:UIControlEventTouchUpInside];
-    [headerView addSubview:button];
-
-    return headerView;
-}
-
-- (CGFloat)tableView:(UITableView *)tableView heightForHeaderInSection:(NSInteger)section {
-    return 44;
-}
-
-- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    return [self.expandedSections containsObject:@(section)] ? self.settingSections[section].count : 0;
-}
-
-- (void)toggleSection:(UIButton *)sender {
-    NSNumber *section = @(sender.tag);
-    if ([self.expandedSections containsObject:section]) {
-        [self.expandedSections removeObject:section];
-    } else {
-        [self.expandedSections addObject:section];
-    }
-
-    [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:sender.tag] withRowAnimation:UITableViewRowAnimationFade];
-}
-
-- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
-    DYYYSettingItem *item = self.settingSections[indexPath.section][indexPath.row];
-
-    UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"SettingCell"];
-    if (!cell) {
-        cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"SettingCell"];
-        cell.textLabel.translatesAutoresizingMaskIntoConstraints = NO;
-        [cell.textLabel.leadingAnchor constraintEqualToAnchor:cell.contentView.leadingAnchor constant:52].active = YES;
-        [cell.textLabel.centerYAnchor constraintEqualToAnchor:cell.contentView.centerYAnchor].active = YES;
-
-        UIView *iconView = [[UIView alloc] initWithFrame:CGRectMake(16, 11, 22, 22)];
-        iconView.layer.cornerRadius = 11;
-        iconView.layer.borderWidth = 0.8;
-        iconView.layer.borderColor = DYYYGoldDim.CGColor;
-        iconView.tag = 777;
-        iconView.backgroundColor = DYYYCinnabar;
-        [cell.contentView addSubview:iconView];
-
-        UIImageView *iconSymbol = [[UIImageView alloc] initWithFrame:CGRectMake(4, 4, 14, 14)];
-        iconSymbol.tintColor = DYYYCinnabar;
-        iconSymbol.tag = 778;
-        [iconView addSubview:iconSymbol];
-
-        UIView *selectedBackgroundView = [[UIView alloc] init];
-        selectedBackgroundView.backgroundColor = [UIColor colorWithRed:207/255.0 green:217/255.0 blue:211/255.0 alpha:1.0];
-        cell.selectedBackgroundView = selectedBackgroundView;
-    }
-
-    cell.textLabel.text = item.title;
-    cell.textLabel.textColor = DYYYInk;
-    cell.backgroundColor = DYYYCellInk;
-
-    UIView *iconView = [cell.contentView viewWithTag:777];
-    iconView.backgroundColor = (indexPath.row % 2 == 0) ? [UIColor colorWithRed:231/255.0 green:240/255.0 blue:235/255.0 alpha:1.0] : [UIColor colorWithRed:207/255.0 green:217/255.0 blue:211/255.0 alpha:1.0];
-    UIImageView *iconSymbol = [iconView viewWithTag:778];
-    NSArray *sectionSymbols = @[@"gearshape", @"rectangle.on.rectangle", @"eye.slash", @"minus", @"rectangle.badge.xmark", @"slider.horizontal.3", @"sparkles", @"circle.circle"];
-    if (indexPath.section < (NSInteger)sectionSymbols.count) {
-        iconSymbol.image = [UIImage systemImageNamed:sectionSymbols[indexPath.section]];
-    }
-
-    cell.backgroundView = nil;
-
-    cell.layer.cornerRadius = 12;
-    cell.layer.masksToBounds = YES;
-
-    if (item.type == DYYYSettingItemTypeSwitch) {
-        UISwitch *switchView = [[UISwitch alloc] init];
-        [switchView setOn:[[NSUserDefaults standardUserDefaults] boolForKey:item.key]];
-        switchView.onTintColor = DYYYCinnabar;
-        [switchView addTarget:self action:@selector(switchToggled:) forControlEvents:UIControlEventValueChanged];
-        switchView.tag = indexPath.section * 1000 + indexPath.row;
-        cell.accessoryView = switchView;
-    } else if (item.type == DYYYSettingItemTypeTextField) {
-        UITextField *textField = [[UITextField alloc] initWithFrame:CGRectMake(0, 0, 100, 30)];
-        textField.borderStyle = UITextBorderStyleRoundedRect;
-        textField.placeholder = item.placeholder;
-        textField.attributedPlaceholder = [[NSAttributedString alloc] initWithString:item.placeholder attributes:@{NSForegroundColorAttributeName : [UIColor lightGrayColor]}];
-        textField.text = [[NSUserDefaults standardUserDefaults] objectForKey:item.key];
-        textField.textAlignment = NSTextAlignmentRight;
-        textField.backgroundColor = [UIColor colorWithRed:237/255.0 green:241/255.0 blue:236/255.0 alpha:1.0];
-        textField.textColor = DYYYInk;
-
-        [textField addTarget:self action:@selector(textFieldDidChange:) forControlEvents:UIControlEventEditingDidEnd];
-        textField.tag = indexPath.section * 1000 + indexPath.row;
-        cell.accessoryView = textField;
-    } else if (item.type == DYYYSettingItemTypePicker) {
-        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
-
-        UILabel *pickerLabel = [[UILabel alloc] initWithFrame:CGRectMake(0, 0, 80, 44)];
-        // 获取当前值
-        id currentValue = [[NSUserDefaults standardUserDefaults] objectForKey:item.key];
-        if (!currentValue) {
-            currentValue = [self defaultValueForKey:item.key];
+- (NSInteger)enabledSwitchCount {
+    NSInteger count = 0;
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    for (NSArray<DYYYSettingItem *> *section in self.settingSections) {
+        for (DYYYSettingItem *item in section) {
+            if (item.type == DYYYSettingItemTypeSwitch && [defaults boolForKey:item.key]) {
+                count++;
+            }
         }
-
-        pickerLabel.text = [self displayValueForKey:item.key value:currentValue];
-        pickerLabel.textColor = DYYYInk;
-        pickerLabel.textAlignment = NSTextAlignmentRight;
-        pickerLabel.tag = indexPath.section * 1000 + indexPath.row;
-
-        // 添加垂直居中约束
-        pickerLabel.translatesAutoresizingMaskIntoConstraints = NO;
-        UIView *containerView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 80, 44)];
-        [containerView addSubview:pickerLabel];
-
-        [NSLayoutConstraint activateConstraints:@[
-            [pickerLabel.centerYAnchor constraintEqualToAnchor:containerView.centerYAnchor], [pickerLabel.leadingAnchor constraintEqualToAnchor:containerView.leadingAnchor],
-            [pickerLabel.trailingAnchor constraintEqualToAnchor:containerView.trailingAnchor]
-        ]];
-
-        cell.accessoryView = containerView;
     }
-
-    return cell;
+    return count;
 }
 
-- (void)tableView:(UITableView *)tableView willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)indexPath {
-    CGFloat sectionInset = 16;
-    cell.contentView.frame = UIEdgeInsetsInsetRect(cell.bounds, UIEdgeInsetsMake(4, sectionInset, 4, sectionInset));
-    cell.contentView.layer.cornerRadius = 12;
-    cell.contentView.layer.masksToBounds = YES;
+- (NSInteger)totalItemCount {
+    NSInteger count = 0;
+    for (NSArray<DYYYSettingItem *> *section in self.settingSections) {
+        count += section.count;
+    }
+    return count;
 }
 
-#pragma mark - UITableViewDelegate
+- (void)setupDirectoryHeader {
+    CGFloat w = self.view.bounds.size.width;
+    CGFloat headerH = 206;
+    UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, w, headerH)];
+    header.backgroundColor = [UIColor clearColor];
+    header.autoresizingMask = UIViewAutoresizingFlexibleWidth;
 
-- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
-    DYYYSettingItem *item = self.settingSections[indexPath.section][indexPath.row];
-    if (item.type == DYYYSettingItemTypePicker) {
-        [self showUniversalPickerForIndexPath:indexPath];
-    }
-    [tableView deselectRowAtIndexPath:indexPath animated:YES];
+    /* 左上黑色圆形徽标 */
+    UIView *logo = [[UIView alloc] initWithFrame:CGRectMake(18, 24, 68, 68)];
+    logo.backgroundColor = [UIColor colorWithRed:18/255.0 green:18/255.0 blue:20/255.0 alpha:1.0];
+    logo.layer.cornerRadius = 34;
+    logo.layer.masksToBounds = YES;
+    logo.layer.shadowColor = [UIColor blackColor].CGColor;
+    logo.layer.shadowOpacity = 0.16;
+    logo.layer.shadowRadius = 8;
+    logo.layer.shadowOffset = CGSizeMake(0, 3);
+    UILabel *logoText = [[UILabel alloc] initWithFrame:logo.bounds];
+    logoText.text = @"DYYY";
+    logoText.textAlignment = NSTextAlignmentCenter;
+    logoText.font = [UIFont fontWithName:@"Helvetica-BoldOblique" size:16] ?: [UIFont boldSystemFontOfSize:16];
+    logoText.textColor = [UIColor whiteColor];
+    [logo addSubview:logoText];
+    [header addSubview:logo];
+
+    /* 徽标右侧标题区 */
+    CGFloat tx = 98;
+    CGFloat tw = MAX(80, w - tx - 84);
+    UILabel *titleLabel = [[UILabel alloc] initWithFrame:CGRectMake(tx, 22, tw, 34)];
+    titleLabel.text = @"DYYY";
+    titleLabel.font = [UIFont fontWithName:@"Helvetica-BoldOblique" size:28] ?: [UIFont boldSystemFontOfSize:28];
+    titleLabel.textColor = DYYYInk;
+    titleLabel.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+    [header addSubview:titleLabel];
+
+    /* 保留「DYYY 设 置」副标题文本（兼容既有标题与验包断言） */
+    UILabel *subLabel = [[UILabel alloc] initWithFrame:CGRectMake(tx, 56, tw, 20)];
+    subLabel.text = [NSString stringWithFormat:@"DYYY 设 置 · %@", DYYY_VERSION];
+    subLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
+    subLabel.textColor = DYYYGold;
+    subLabel.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+    [header addSubview:subLabel];
+
+    UILabel *tagline = [[UILabel alloc] initWithFrame:CGRectMake(tx, 76, tw, 18)];
+    tagline.text = @"本插件完全免费分享！";
+    tagline.font = [UIFont systemFontOfSize:12];
+    tagline.textColor = DYYYGoldLight;
+    tagline.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+    [header addSubview:tagline];
+
+    UIView *dot = [[UIView alloc] initWithFrame:CGRectMake(tx + 1, 103, 7, 7)];
+    dot.backgroundColor = DYYYCinnabar;
+    dot.layer.cornerRadius = 3.5;
+    [header addSubview:dot];
+
+    UILabel *statLabel = [[UILabel alloc] initWithFrame:CGRectMake(tx + 14, 96, tw - 14, 20)];
+    statLabel.text = [NSString stringWithFormat:@"%ld 项设置 · %ld 项已开启", (long)[self totalItemCount], (long)[self enabledSwitchCount]];
+    statLabel.font = [UIFont systemFontOfSize:12];
+    statLabel.textColor = DYYYGold;
+    statLabel.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+    [header addSubview:statLabel];
+
+    /* 右上红色电源 + 灰色关闭（沿用 XUU² 徽标头布局） */
+    UIButton *powerButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    powerButton.frame = CGRectMake(w - 82, 32, 28, 28);
+    UIImage *powerImg = [UIImage systemImageNamed:@"power"];
+    [powerButton setImage:powerImg forState:UIControlStateNormal];
+    powerButton.tintColor = [UIColor systemRedColor];
+    [powerButton addTarget:self action:@selector(powerTapped) forControlEvents:UIControlEventTouchUpInside];
+    powerButton.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
+    [header addSubview:powerButton];
+
+    UIButton *closeButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    closeButton.frame = CGRectMake(w - 46, 32, 28, 28);
+    [closeButton setImage:[UIImage systemImageNamed:@"xmark"] forState:UIControlStateNormal];
+    closeButton.tintColor = DYYYGoldLight;
+    [closeButton addTarget:self action:@selector(closeTapped) forControlEvents:UIControlEventTouchUpInside];
+    closeButton.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
+    [header addSubview:closeButton];
+
+    /* 搜索框 */
+    UIView *searchBox = [[UIView alloc] initWithFrame:CGRectMake(16, 148, w - 32, 44)];
+    searchBox.backgroundColor = [UIColor colorWithRed:225/255.0 green:226/255.0 blue:232/255.0 alpha:0.72];
+    searchBox.layer.cornerRadius = 12;
+    searchBox.layer.masksToBounds = YES;
+    searchBox.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+    UIImageView *mag = [[UIImageView alloc] initWithFrame:CGRectMake(14, 13, 18, 18)];
+    mag.image = [UIImage systemImageNamed:@"magnifyingglass"];
+    mag.tintColor = DYYYGoldLight;
+    [searchBox addSubview:mag];
+
+    self.searchField = [[UITextField alloc] initWithFrame:CGRectMake(42, 0, searchBox.bounds.size.width - 56, 44)];
+    self.searchField.placeholder = @"搜索设置";
+    self.searchField.font = [UIFont systemFontOfSize:15];
+    self.searchField.textColor = DYYYInk;
+    self.searchField.returnKeyType = UIReturnKeySearch;
+    self.searchField.clearButtonMode = UITextFieldViewModeWhileEditing;
+    self.searchField.delegate = self;
+    [self.searchField addTarget:self action:@selector(searchTextChanged:) forControlEvents:UIControlEventEditingChanged];
+    [searchBox addSubview:self.searchField];
+    [header addSubview:searchBox];
+
+    self.directoryHeader = header;
 }
 
-- (void)showUniversalPickerForIndexPath:(NSIndexPath *)indexPath {
-    DYYYSettingItem *item = self.settingSections[indexPath.section][indexPath.row];
+- (void)setupDirectoryFooter {
+    CGFloat w = self.view.bounds.size.width;
+    UIView *footer = [[UIView alloc] initWithFrame:CGRectMake(0, 0, w, 132)];
+    footer.backgroundColor = [UIColor clearColor];
+    footer.autoresizingMask = UIViewAutoresizingFlexibleWidth;
 
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"选择%@", item.title] message:nil preferredStyle:UIAlertControllerStyleActionSheet];
-
-    NSArray *options = [self optionsForKey:item.key];
-    for (id option in options) {
-        NSString *title = [self displayValueForKey:item.key value:option];
-        UIAlertAction *action = [UIAlertAction actionWithTitle:title
-                                                         style:UIAlertActionStyleDefault
-                                                       handler:^(UIAlertAction *_Nonnull action) {
-                                                         // 保存到对应的key
-                                                         [[NSUserDefaults standardUserDefaults] setObject:option forKey:item.key];
-
-                                                         // 更新对应的cell显示
-                                                         UITableViewCell *cell = [self.tableView cellForRowAtIndexPath:indexPath];
-                                                         UIView *containerView = cell.accessoryView;
-                                                         if (containerView && containerView.subviews.count > 0) {
-                                                             UILabel *pickerLabel = (UILabel *)containerView.subviews.firstObject;
-                                                             if ([pickerLabel isKindOfClass:[UILabel class]]) {
-                                                                 pickerLabel.text = [self displayValueForKey:item.key value:option];
-                                                             }
-                                                         }
-                                                       }];
-        [alert addAction:action];
+    NSArray<NSString *> *titles = @[@"关于作者", @"一键自检", @"基于 DYYY"];
+    NSArray<NSString *> *symbols = @[@"person.circle", @"checkmark.seal", @"curlybraces"];
+    CGFloat gap = 12;
+    CGFloat bw = (w - 32 - gap * 2) / 3;
+    for (NSInteger i = 0; i < 3; i++) {
+        UIButton *btn = [UIButton buttonWithType:UIButtonTypeCustom];
+        btn.frame = CGRectMake(16 + i * (bw + gap), 12, bw, 62);
+        btn.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.62];
+        btn.layer.cornerRadius = 12;
+        btn.layer.masksToBounds = YES;
+        UIImageView *sym = [[UIImageView alloc] initWithFrame:CGRectMake(bw / 2 - 11, 9, 22, 22)];
+        sym.image = [UIImage systemImageNamed:symbols[i]];
+        sym.tintColor = [UIColor systemBlueColor];
+        [btn addSubview:sym];
+        UILabel *lbl = [[UILabel alloc] initWithFrame:CGRectMake(0, 36, bw, 18)];
+        lbl.text = titles[i];
+        lbl.textAlignment = NSTextAlignmentCenter;
+        lbl.font = [UIFont systemFontOfSize:12];
+        lbl.textColor = DYYYGold;
+        [btn addSubview:lbl];
+        btn.tag = 900 + i;
+        [btn addTarget:self action:@selector(footerActionTapped:) forControlEvents:UIControlEventTouchUpInside];
+        [footer addSubview:btn];
     }
 
-    UIAlertAction *cancelAction = [UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil];
-    [alert addAction:cancelAction];
+    UILabel *devLabel = [[UILabel alloc] initWithFrame:CGRectMake(0, 84, w, 18)];
+    devLabel.text = @"Developer By @huamidev";
+    devLabel.textAlignment = NSTextAlignmentCenter;
+    devLabel.font = [UIFont systemFontOfSize:11];
+    devLabel.textColor = DYYYGoldLight;
+    [footer addSubview:devLabel];
 
-    if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad) {
-        UITableViewCell *selectedCell = [self.tableView cellForRowAtIndexPath:indexPath];
-        alert.popoverPresentationController.sourceView = selectedCell;
-        alert.popoverPresentationController.sourceRect = selectedCell.bounds;
-    }
+    UILabel *verLabel = [[UILabel alloc] initWithFrame:CGRectMake(0, 104, w, 18)];
+    verLabel.text = [NSString stringWithFormat:@"Version: %@ (20261224)", DYYY_VERSION];
+    verLabel.textAlignment = NSTextAlignmentCenter;
+    verLabel.font = [UIFont systemFontOfSize:11];
+    verLabel.textColor = DYYYGoldLight;
+    [footer addSubview:verLabel];
 
-    [self presentViewController:alert animated:YES completion:nil];
+    self.directoryFooter = footer;
 }
 
-#pragma mark - Actions
+- (void)setupSubHeader {
+    CGFloat w = self.view.bounds.size.width;
+    UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, w, 56)];
+    header.backgroundColor = [UIColor clearColor];
+    header.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+
+    UIButton *back = [UIButton buttonWithType:UIButtonTypeSystem];
+    back.frame = CGRectMake(12, 8, 84, 36);
+    [back setImage:[UIImage systemImageNamed:@"chevron.left"] forState:UIControlStateNormal];
+    [back setTitle:@"返回" forState:UIControlStateNormal];
+    back.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightMedium];
+    back.tintColor = DYYYAccent;
+    [back addTarget:self action:@selector(backToDirectoryTapped) forControlEvents:UIControlEventTouchUpInside];
+    [header addSubview:back];
+
+    UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(104, 8, w - 120, 36)];
+    title.textAlignment = NSTextAlignmentRight;
+    title.font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
+    title.textColor = DYYYInk;
+    title.tag = 801;
+    [header addSubview:title];
+
+    UIView *line = [[UIView alloc] initWithFrame:CGRectMake(16, 55, w - 32, 0.5)];
+    line.backgroundColor = DYYYGoldDim;
+    [header addSubview:line];
+
+    self.subHeader = header;
+}
+
+- (void)setupSubFooter {
+    CGFloat w = self.view.bounds.size.width;
+    UIView *footer = [[UIView alloc] initWithFrame:CGRectMake(0, 0, w, 74)];
+    footer.backgroundColor = [UIColor clearColor];
+    footer.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+
+    UILabel *verLabel = [[UILabel alloc] initWithFrame:CGRectMake(0, 8, w, 18)];
+    verLabel.text = [NSString stringWithFormat:@"Version: %@ (20261224)", DYYY_VERSION];
+    verLabel.textAlignment = NSTextAlignmentCenter;
+    verLabel.font = [UIFont systemFontOfSize:11];
+    verLabel.textColor = DYYYGoldLight;
+    [footer addSubview:verLabel];
+
+#ifndef DYYY_RELEASE_BUILD
+    UIButton *selfTestButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    selfTestButton.frame = CGRectMake((w - 128) / 2, 32, 128, 32);
+    [selfTestButton setTitle:@"一键自检" forState:UIControlStateNormal];
+    [selfTestButton setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
+    selfTestButton.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
+    selfTestButton.backgroundColor = DYYYAccent;
+    selfTestButton.layer.cornerRadius = 16;
+    selfTestButton.clipsToBounds = YES;
+    [selfTestButton addTarget:self action:@selector(selfTestTapped) forControlEvents:UIControlEventTouchUpInside];
+    [footer addSubview:selfTestButton];
+#endif
+
+    self.subFooter = footer;
+}
+
+- (void)addTitleGradientAnimation {
+    /* b41：标题已改为图 1 卡片式徽标头，此处保留方法以兼容既有调用 */
+}
+
+- (void)applyCurrentModeChrome {
+    BOOL directory = (self.viewMode == DYYYSettingViewModeDirectory);
+    self.tableView.tableHeaderView = directory ? self.directoryHeader : self.subHeader;
+    self.tableView.tableFooterView = directory ? self.directoryFooter : self.subFooter;
+
+    UILabel *subTitle = [self.subHeader viewWithTag:801];
+    if (self.viewMode == DYYYSettingViewModeGroup) {
+        subTitle.text = [self titleForSection:self.activeGroupIndex];
+    } else if (self.viewMode == DYYYSettingViewModeSearch) {
+        subTitle.text = @"搜索结果";
+    }
+    [self.tableView reloadData];
+    [self.tableView setContentOffset:CGPointZero animated:NO];
+}
+
+- (NSIndexPath *)realIndexPathForDisplayIndexPath:(NSIndexPath *)indexPath {
+    if (self.viewMode == DYYYSettingViewModeGroup) {
+        return [NSIndexPath indexPathForRow:indexPath.row inSection:self.activeGroupIndex];
+    }
+    if (self.viewMode == DYYYSettingViewModeSearch) {
+        return indexPath.row < (NSInteger)self.searchResults.count ? self.searchResults[indexPath.row] : nil;
+    }
+    return nil;
+}
 
 - (void)switchToggled:(UISwitch *)sender {
     NSIndexPath *indexPath = [NSIndexPath indexPathForRow:sender.tag % 1000 inSection:sender.tag / 1000];
@@ -814,23 +826,308 @@ typedef NS_ENUM(NSInteger, DYYYSettingItemType) { DYYYSettingItemTypeSwitch, DYY
     [[NSUserDefaults standardUserDefaults] setObject:textField.text forKey:item.key];
 }
 
-- (void)headerTapped:(UIButton *)sender {
-    NSNumber *section = @(sender.tag);
-    if ([self.expandedSections containsObject:section]) {
-        [self.expandedSections removeObject:section];
-    } else {
-        [self.expandedSections addObject:section];
+
+#pragma mark - b41 交互动作
+
+- (void)closeTapped {
+    [self dismissViewControllerAnimated:YES completion:nil];
+}
+
+- (void)powerTapped {
+#ifndef DYYY_RELEASE_BUILD
+    [DYYYSelfTest presentFromViewController:self];
+#else
+    [self closeTapped];
+#endif
+}
+
+- (void)footerActionTapped:(UIButton *)sender {
+    if (sender.tag == 900) {
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"关于作者"
+                                                                    message:@"DYYY 基于 huami1314/DYYY 开源项目 3.0.2 持续维护。\n仅供学习交流用途，请遵守当地法律法规。"
+                                                             preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:@"知道了" style:UIAlertActionStyleDefault handler:nil]];
+        [self presentViewController:alert animated:YES completion:nil];
+    } else if (sender.tag == 901) {
+#ifndef DYYY_RELEASE_BUILD
+        [self selfTestTapped];
+#else
+        [self closeTapped];
+#endif
+    } else if (sender.tag == 902) {
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"基于 DYYY"
+                                                                    message:[NSString stringWithFormat:@"DYYY %@\n开源地址：github.com/huami1314/DYYY", DYYY_VERSION]
+                                                             preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:@"知道了" style:UIAlertActionStyleDefault handler:nil]];
+        [self presentViewController:alert animated:YES completion:nil];
+    }
+}
+
+- (void)backToDirectoryTapped {
+    [self.searchField resignFirstResponder];
+    self.searchField.text = @"";
+    self.searchResults = @[];
+    self.viewMode = DYYYSettingViewModeDirectory;
+    [self applyCurrentModeChrome];
+}
+
+- (void)searchTextChanged:(UITextField *)textField {
+    NSString *q = [textField.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]].lowercaseString;
+    if (q.length == 0) {
+        self.searchResults = @[];
+        self.viewMode = DYYYSettingViewModeDirectory;
+        [self applyCurrentModeChrome];
+        return;
+    }
+    NSMutableArray<NSIndexPath *> *hits = [NSMutableArray array];
+    for (NSInteger s = 0; s < (NSInteger)self.settingSections.count; s++) {
+        NSString *secTitle = [self titleForSection:s].lowercaseString;
+        NSArray<DYYYSettingItem *> *items = self.settingSections[s];
+        for (NSInteger r = 0; r < (NSInteger)items.count; r++) {
+            DYYYSettingItem *item = items[r];
+            if ([item.title.lowercaseString containsString:q] ||
+                [item.key.lowercaseString containsString:q] ||
+                [secTitle containsString:q]) {
+                [hits addObject:[NSIndexPath indexPathForRow:r inSection:s]];
+            }
+        }
+    }
+    self.searchResults = [hits copy];
+    self.viewMode = DYYYSettingViewModeSearch;
+    [self applyCurrentModeChrome];
+}
+
+- (BOOL)textFieldShouldReturn:(UITextField *)textField {
+    [textField resignFirstResponder];
+    return YES;
+}
+
+#pragma mark - UITableViewDataSource
+
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
+    return 1;
+}
+
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
+    if (self.viewMode == DYYYSettingViewModeDirectory) {
+        return self.settingSections.count;
+    }
+    if (self.viewMode == DYYYSettingViewModeGroup) {
+        return self.activeGroupIndex < (NSInteger)self.settingSections.count ? self.settingSections[self.activeGroupIndex].count : 0;
+    }
+    return self.searchResults.count;
+}
+
+- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
+    if (self.viewMode == DYYYSettingViewModeDirectory) {
+        return [self groupCellForTableView:tableView indexPath:indexPath];
+    }
+    return [self settingCellForTableView:tableView displayIndexPath:indexPath];
+}
+
+- (UITableViewCell *)groupCellForTableView:(UITableView *)tableView indexPath:(NSIndexPath *)indexPath {
+    static NSString *gid = @"DYYYGroupCardCell";
+    UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:gid];
+    if (!cell) {
+        cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:gid];
+        cell.backgroundColor = [UIColor clearColor];
+        cell.selectionStyle = UITableViewCellSelectionStyleNone;
+
+        UIView *card = [[UIView alloc] init];
+        card.backgroundColor = DYYYCellInk;
+        card.layer.cornerRadius = 14;
+        card.layer.masksToBounds = YES;
+        card.tag = 710;
+        [cell.contentView addSubview:card];
+
+        UIImageView *sym = [[UIImageView alloc] init];
+        sym.tintColor = DYYYInk;
+        sym.contentMode = UIViewContentModeScaleAspectFit;
+        sym.tag = 711;
+        [card addSubview:sym];
+
+        UILabel *title = [[UILabel alloc] init];
+        title.font = [UIFont systemFontOfSize:18 weight:UIFontWeightBold];
+        title.textColor = DYYYInk;
+        title.tag = 712;
+        [card addSubview:title];
+
+        UILabel *count = [[UILabel alloc] init];
+        count.font = [UIFont systemFontOfSize:15];
+        count.textColor = DYYYGoldLight;
+        count.textAlignment = NSTextAlignmentRight;
+        count.tag = 713;
+        [card addSubview:count];
+
+        UIImageView *chev = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.right"]];
+        chev.tintColor = DYYYGoldLight;
+        chev.contentMode = UIViewContentModeScaleAspectFit;
+        chev.tag = 714;
+        [card addSubview:chev];
     }
 
-    UIView *headerView = [self.tableView headerViewForSection:sender.tag];
-    UIImageView *arrowImageView = [headerView viewWithTag:100];
+    UIView *card = [cell.contentView viewWithTag:710];
+    card.frame = CGRectMake(16, 4, cell.contentView.bounds.size.width - 32, 56);
+    UIImageView *sym = [card viewWithTag:711];
+    sym.frame = CGRectMake(16, 17, 22, 22);
+    sym.image = [UIImage systemImageNamed:[self sectionSymbols][indexPath.row]];
+    UILabel *title = [card viewWithTag:712];
+    title.frame = CGRectMake(52, 0, card.bounds.size.width - 140, 56);
+    title.text = [self titleForSection:indexPath.row];
+    UILabel *count = [card viewWithTag:713];
+    count.frame = CGRectMake(card.bounds.size.width - 74, 0, 34, 56);
+    count.text = [NSString stringWithFormat:@"%lu", (unsigned long)self.settingSections[indexPath.row].count];
+    UIImageView *chev = [card viewWithTag:714];
+    chev.frame = CGRectMake(card.bounds.size.width - 34, 19, 14, 18);
+    return cell;
+}
 
-    [UIView animateWithDuration:0.3
-                     animations:^{
-                       arrowImageView.image = [UIImage systemImageNamed:[self.expandedSections containsObject:section] ? @"chevron.down" : @"chevron.right"];
-                     }];
+- (UITableViewCell *)settingCellForTableView:(UITableView *)tableView displayIndexPath:(NSIndexPath *)displayIP {
+    NSIndexPath *ip = [self realIndexPathForDisplayIndexPath:displayIP];
+    if (!ip) {
+        return [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"DYYYEmptyCell"];
+    }
+    DYYYSettingItem *item = self.settingSections[ip.section][ip.row];
 
-    [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:sender.tag] withRowAnimation:UITableViewRowAnimationFade];
+    static NSString *sid = @"DYYYSettingCardCell";
+    UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:sid];
+    if (!cell) {
+        cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:sid];
+        cell.backgroundColor = [UIColor clearColor];
+        cell.selectionStyle = UITableViewCellSelectionStyleNone;
+
+        UIView *card = [[UIView alloc] init];
+        card.backgroundColor = DYYYCellInk;
+        card.layer.cornerRadius = 12;
+        card.layer.masksToBounds = YES;
+        card.tag = 720;
+        [cell.contentView addSubview:card];
+
+        UIView *iconView = [[UIView alloc] init];
+        iconView.layer.cornerRadius = 11;
+        iconView.tag = 721;
+        [card addSubview:iconView];
+
+        UIImageView *iconSymbol = [[UIImageView alloc] init];
+        iconSymbol.tintColor = DYYYAccent;
+        iconSymbol.tag = 722;
+        [iconView addSubview:iconSymbol];
+
+        UILabel *titleLabel = [[UILabel alloc] init];
+        titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightMedium];
+        titleLabel.textColor = DYYYInk;
+        titleLabel.tag = 723;
+        [card addSubview:titleLabel];
+    }
+
+    UIView *card = [cell.contentView viewWithTag:720];
+    card.frame = CGRectMake(16, 3, cell.contentView.bounds.size.width - 32, 50);
+    UIView *iconView = [card viewWithTag:721];
+    iconView.frame = CGRectMake(12, 14, 22, 22);
+    iconView.backgroundColor = (ip.row % 2 == 0) ? [UIColor colorWithRed:231/255.0 green:240/255.0 blue:235/255.0 alpha:0.9]
+                                                 : [UIColor colorWithRed:216/255.0 green:227/255.0 blue:222/255.0 alpha:0.9];
+    UIImageView *iconSymbol = [iconView viewWithTag:722];
+    iconSymbol.frame = CGRectMake(4, 4, 14, 14);
+    iconSymbol.image = [UIImage systemImageNamed:[self sectionSymbols][ip.section]];
+    UILabel *titleLabel = [card viewWithTag:723];
+    titleLabel.frame = CGRectMake(44, 0, card.bounds.size.width - 170, 50);
+    titleLabel.text = item.title;
+
+    if (item.type == DYYYSettingItemTypeSwitch) {
+        UISwitch *switchView = [[UISwitch alloc] init];
+        [switchView setOn:[[NSUserDefaults standardUserDefaults] boolForKey:item.key]];
+        switchView.onTintColor = DYYYAccent;
+        [switchView addTarget:self action:@selector(switchToggled:) forControlEvents:UIControlEventValueChanged];
+        switchView.tag = ip.section * 1000 + ip.row;
+        cell.accessoryView = switchView;
+    } else if (item.type == DYYYSettingItemTypeTextField) {
+        UITextField *textField = [[UITextField alloc] initWithFrame:CGRectMake(0, 0, 104, 30)];
+        textField.borderStyle = UITextBorderStyleRoundedRect;
+        textField.placeholder = item.placeholder;
+        textField.attributedPlaceholder = [[NSAttributedString alloc] initWithString:item.placeholder attributes:@{NSForegroundColorAttributeName : [UIColor lightGrayColor]}];
+        textField.text = [[NSUserDefaults standardUserDefaults] objectForKey:item.key];
+        textField.textAlignment = NSTextAlignmentRight;
+        textField.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.85];
+        textField.textColor = DYYYInk;
+        textField.font = [UIFont systemFontOfSize:13];
+        [textField addTarget:self action:@selector(textFieldDidChange:) forControlEvents:UIControlEventEditingDidEnd];
+        textField.tag = ip.section * 1000 + ip.row;
+        cell.accessoryView = textField;
+    } else if (item.type == DYYYSettingItemTypePicker) {
+        id currentValue = [[NSUserDefaults standardUserDefaults] objectForKey:item.key];
+        if (!currentValue) {
+            currentValue = [self defaultValueForKey:item.key];
+        }
+        UILabel *pickerLabel = [[UILabel alloc] initWithFrame:CGRectMake(0, 0, 72, 44)];
+        pickerLabel.text = [self displayValueForKey:item.key value:currentValue];
+        pickerLabel.textColor = DYYYGold;
+        pickerLabel.font = [UIFont systemFontOfSize:13];
+        pickerLabel.textAlignment = NSTextAlignmentRight;
+        UIView *container = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 90, 44)];
+        pickerLabel.frame = CGRectMake(0, 0, 62, 44);
+        [container addSubview:pickerLabel];
+        UIImageView *chev = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.right"]];
+        chev.tintColor = DYYYGoldLight;
+        chev.frame = CGRectMake(70, 15, 10, 14);
+        [container addSubview:chev];
+        cell.accessoryView = container;
+    } else {
+        cell.accessoryView = nil;
+    }
+    return cell;
+}
+
+- (CGFloat)tableView:(UITableView *)tableView heightForRowAtIndexPath:(NSIndexPath *)indexPath {
+    return self.viewMode == DYYYSettingViewModeDirectory ? 64 : 56;
+}
+
+#pragma mark - UITableViewDelegate
+
+- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
+    [tableView deselectRowAtIndexPath:indexPath animated:YES];
+    if (self.viewMode == DYYYSettingViewModeDirectory) {
+        /* b41：同一抽屉内切换分组视图，不新增 present，弹出方式完全不变 */
+        self.activeGroupIndex = indexPath.row;
+        self.viewMode = DYYYSettingViewModeGroup;
+        [self applyCurrentModeChrome];
+        return;
+    }
+    NSIndexPath *realIP = [self realIndexPathForDisplayIndexPath:indexPath];
+    if (!realIP) {
+        return;
+    }
+    DYYYSettingItem *item = self.settingSections[realIP.section][realIP.row];
+    if (item.type == DYYYSettingItemTypePicker) {
+        [self showUniversalPickerForIndexPath:realIP];
+    }
+}
+
+- (void)showUniversalPickerForIndexPath:(NSIndexPath *)indexPath {
+    DYYYSettingItem *item = self.settingSections[indexPath.section][indexPath.row];
+
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"选择%@", item.title] message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+
+    NSArray *options = [self optionsForKey:item.key];
+    for (id option in options) {
+        NSString *title = [self displayValueForKey:item.key value:option];
+        UIAlertAction *action = [UIAlertAction actionWithTitle:title
+                                                         style:UIAlertActionStyleDefault
+                                                       handler:^(UIAlertAction *_Nonnull action) {
+                                                         [[NSUserDefaults standardUserDefaults] setObject:option forKey:item.key];
+                                                         [self.tableView reloadData];
+                                                       }];
+        [alert addAction:action];
+    }
+
+    UIAlertAction *cancelAction = [UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil];
+    [alert addAction:cancelAction];
+
+    if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad) {
+        alert.popoverPresentationController.sourceView = self.tableView;
+        alert.popoverPresentationController.sourceRect = self.tableView.bounds;
+    }
+
+    [self presentViewController:alert animated:YES completion:nil];
 }
 
 @end
