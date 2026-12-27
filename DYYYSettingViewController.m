@@ -73,6 +73,8 @@ typedef NS_ENUM(NSInteger, DYYYSettingViewMode) {
 @property(nonatomic, strong) UIView *directoryFooter;
 @property(nonatomic, strong) UIView *subHeader;
 @property(nonatomic, strong) UIView *subFooter;
+@property(nonatomic, assign) DYYYSettingViewMode lastViewMode;
+@property(nonatomic, assign) BOOL animateCells;
 
 @end
 
@@ -83,6 +85,8 @@ typedef NS_ENUM(NSInteger, DYYYSettingViewMode) {
 
     self.title = @"DYYY设置";
     self.viewMode = DYYYSettingViewModeDirectory;
+    self.lastViewMode = DYYYSettingViewModeDirectory;
+    self.animateCells = NO;
     self.isAgreementShown = NO;
     self.searchResults = @[];
 
@@ -710,15 +714,10 @@ typedef NS_ENUM(NSInteger, DYYYSettingViewMode) {
     header.backgroundColor = [UIColor clearColor];
     header.autoresizingMask = UIViewAutoresizingFlexibleWidth;
 
-    /* b43：去掉顶部大徽标/大标题/标语，仅留一行小字与右上两个关闭按钮同行 */
-    UIView *dot = [[UIView alloc] initWithFrame:CGRectMake(16, 23, 7, 7)];
-    dot.backgroundColor = DYYYCinnabar;
-    dot.layer.cornerRadius = 3.5;
-    [header addSubview:dot];
-
-    UILabel *infoLabel = [[UILabel alloc] initWithFrame:CGRectMake(30, 12, MAX(80, w - 30 - 80), 28)];
-    infoLabel.text = [NSString stringWithFormat:@"DYYY 设 置 · %@ · %ld 项设置 · %ld 项已开启",
-                      DYYY_VERSION, (long)[self totalItemCount], (long)[self enabledSwitchCount]];
+    /* b44：仅保留统计小字；两个关闭按钮缩至 13pt，与 12pt 字体相当，保持 32pt 点击区 */
+    UILabel *infoLabel = [[UILabel alloc] initWithFrame:CGRectMake(16, 12, MAX(80, w - 16 - 62), 28)];
+    infoLabel.text = [NSString stringWithFormat:@"%ld 项设置 · %ld 项已开启",
+                      (long)[self totalItemCount], (long)[self enabledSwitchCount]];
     infoLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightMedium];
     infoLabel.textColor = DYYYGold;
     infoLabel.adjustsFontSizeToFitWidth = YES;
@@ -726,8 +725,10 @@ typedef NS_ENUM(NSInteger, DYYYSettingViewMode) {
     infoLabel.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     [header addSubview:infoLabel];
 
+    UIImageSymbolConfiguration *btnSymbolConfig = [UIImageSymbolConfiguration configurationWithPointSize:13 weight:UIImageSymbolWeightMedium];
     UIButton *powerButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    powerButton.frame = CGRectMake(w - 82, 12, 28, 28);
+    powerButton.frame = CGRectMake(w - 54, 10, 32, 32);
+    [powerButton setPreferredSymbolConfiguration:btnSymbolConfig forImageInState:UIControlStateNormal];
     [powerButton setImage:[UIImage systemImageNamed:@"power"] forState:UIControlStateNormal];
     powerButton.tintColor = [UIColor systemRedColor];
     [powerButton addTarget:self action:@selector(powerTapped) forControlEvents:UIControlEventTouchUpInside];
@@ -735,7 +736,8 @@ typedef NS_ENUM(NSInteger, DYYYSettingViewMode) {
     [header addSubview:powerButton];
 
     UIButton *closeButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    closeButton.frame = CGRectMake(w - 46, 12, 28, 28);
+    closeButton.frame = CGRectMake(w - 28, 10, 32, 32);
+    [closeButton setPreferredSymbolConfiguration:btnSymbolConfig forImageInState:UIControlStateNormal];
     [closeButton setImage:[UIImage systemImageNamed:@"xmark"] forState:UIControlStateNormal];
     closeButton.tintColor = DYYYGoldLight;
     [closeButton addTarget:self action:@selector(closeTapped) forControlEvents:UIControlEventTouchUpInside];
@@ -877,7 +879,30 @@ typedef NS_ENUM(NSInteger, DYYYSettingViewMode) {
 }
 
 - (void)applyCurrentModeChrome {
+    DYYYSettingViewMode prev = self.lastViewMode;
     BOOL directory = (self.viewMode == DYYYSettingViewModeDirectory);
+    BOOL enteringGroup = (prev == DYYYSettingViewModeDirectory && self.viewMode == DYYYSettingViewModeGroup);
+    BOOL leavingGroup = (prev != DYYYSettingViewModeDirectory && directory);
+    BOOL modeChanged = (prev != self.viewMode);
+
+    if (modeChanged) {
+        CATransition *transition = [CATransition animation];
+        if (enteringGroup || leavingGroup) {
+            transition.type = kCATransitionPush;
+            transition.subtype = enteringGroup ? kCATransitionFromRight : kCATransitionFromLeft;
+            transition.duration = 0.26;
+            self.animateCells = YES;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                self.animateCells = NO;
+            });
+        } else {
+            transition.type = kCATransitionFade;
+            transition.duration = 0.18;
+        }
+        transition.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
+        [self.tableView.layer addAnimation:transition forKey:@"dyyyModeTransition"];
+    }
+
     self.tableView.tableHeaderView = directory ? self.directoryHeader : self.subHeader;
     self.tableView.tableFooterView = directory ? self.directoryFooter : self.subFooter;
 
@@ -889,6 +914,7 @@ typedef NS_ENUM(NSInteger, DYYYSettingViewMode) {
     }
     [self.tableView reloadData];
     [self.tableView setContentOffset:CGPointZero animated:NO];
+    self.lastViewMode = self.viewMode;
 }
 
 - (NSIndexPath *)realIndexPathForDisplayIndexPath:(NSIndexPath *)indexPath {
@@ -1206,6 +1232,18 @@ typedef NS_ENUM(NSInteger, DYYYSettingViewMode) {
     UIView *card = [cell.contentView viewWithTag:tag];
     if (card && CGRectGetWidth(card.frame) != cardWidth) {
         card.frame = CGRectMake(16, CGRectGetMinY(card.frame), cardWidth, CGRectGetHeight(card.frame));
+    }
+    if (self.animateCells && self.viewMode != DYYYSettingViewModeDirectory) {
+        cell.alpha = 0.35;
+        [UIView animateWithDuration:0.22
+                              delay:MIN((double)indexPath.row * 0.018, 0.14)
+                            options:UIViewAnimationOptionCurveEaseOut | UIViewAnimationOptionAllowUserInteraction
+                         animations:^{
+                             cell.alpha = 1.0;
+                         }
+                         completion:nil];
+    } else {
+        cell.alpha = 1.0;
     }
 }
 
