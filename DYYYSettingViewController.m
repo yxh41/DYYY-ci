@@ -565,6 +565,119 @@ typedef NS_ENUM(NSInteger, DYYYSettingViewMode) {
              @"rectangle.badge.xmark", @"slider.horizontal.3", @"sparkles", @"circle.circle"];
 }
 
+- (NSString *)symbolForItem:(DYYYSettingItem *)item section:(NSInteger)section {
+    NSString *t = item.title ?: @"";
+    NSArray<NSArray<NSString *> *> *rules = @[
+        @[@"毛玻璃", @"circle.lefthalf.filled"],
+        @[@"玻璃", @"circle.lefthalf.filled"],
+        @[@"透明", @"circle.lefthalf.filled"],
+        @[@"圆角", @"square.dashed"],
+        @[@"颜色", @"paintbrush"],
+        @[@"HDR", @"sparkles"],
+        @[@"AI", @"sparkles"],
+        @[@"复制", @"doc.on.doc"],
+        @[@"保存", @"square.and.arrow.down"],
+        @[@"下载", @"arrow.down.to.line"],
+        @[@"举报", @"flag"],
+        @[@"转发", @"square.and.arrow.up"],
+        @[@"回复", @"arrowshape.turn.up.left"],
+        @[@"识别图片", @"photo"],
+        @[@"扫码", @"barcode.viewfinder"],
+        @[@"刷新", @"arrow.clockwise"],
+        @[@"勾选", @"checkmark.circle"],
+        @[@"震动", @"waveform"],
+        @[@"弹幕", @"bubble.left.and.bubble.right"],
+        @[@"倍速", @"speedometer"],
+        @[@"时长", @"clock"],
+        @[@"时限", @"clock"],
+        @[@"时间", @"clock"],
+        @[@"进度", @"slider.horizontal.3"],
+        @[@"滑条", @"slider.horizontal.3"],
+        @[@"投屏", @"airplayvideo"],
+        @[@"VPN", @"lock.shield"],
+        @[@"广告", @"hand.raised"],
+        @[@"更新", @"arrow.down.circle"],
+        @[@"青少年", @"shield.lefthalf.filled"],
+        @[@"净化", @"sparkles"],
+        @[@"全屏", @"rectangle.expand.vertical"],
+        @[@"横屏", @"rectangle.expand.vertical"],
+        @[@"清屏", @"eye.slash"],
+        @[@"通知", @"bell"],
+        @[@"消息", @"envelope"],
+        @[@"私信", @"envelope"],
+        @[@"属地", @"mappin.and.ellipse"],
+        @[@"定位", @"mappin.and.ellipse"],
+        @[@"日期", @"calendar"],
+        @[@"热点", @"flame"],
+        @[@"热榜", @"flame"],
+        @[@"低赞", @"hand.thumbsup"],
+        @[@"点赞", @"hand.thumbsup"],
+        @[@"收藏", @"bookmark"],
+        @[@"分享", @"square.and.arrow.up"],
+        @[@"关注", @"person.badge.plus"],
+        @[@"头像", @"person.crop.circle"],
+        @[@"昵称", @"person"],
+        @[@"搜索", @"magnifyingglass"],
+        @[@"静音", @"speaker.slash"],
+        @[@"音乐", @"music.note"],
+        @[@"点歌", @"music.note"],
+        @[@"礼物", @"gift"],
+        @[@"红包", @"gift"],
+        @[@"商城", @"cart"],
+        @[@"商品", @"cart"],
+        @[@"店铺", @"cart"],
+        @[@"表情包", @"photo"],
+        @[@"图片", @"photo"],
+        @[@"封面", @"photo"],
+        @[@"音频", @"waveform"],
+        @[@"链接", @"link"],
+        @[@"文案", @"textformat"],
+        @[@"标题", @"textformat"],
+        @[@"画质", @"tv"],
+        @[@"直播", @"tv"],
+        @[@"作品", @"video"],
+        @[@"视频", @"video"],
+        @[@"朋友", @"person.2"],
+        @[@"我的", @"person"],
+        @[@"加号", @"plus.circle"],
+        @[@"红点", @"bell.badge"],
+        @[@"流量", @"antenna.radiowaves.left.and.right"],
+        @[@"返回", @"arrow.left"],
+        @[@"关闭", @"xmark.circle"],
+        @[@"侧栏", @"sidebar.left"],
+        @[@"顶栏", @"rectangle.split.3x1"],
+        @[@"底栏", @"rectangle.split.3x1"],
+        @[@"缩放", @"arrow.up.and.down"],
+        @[@"下移", @"arrow.down"],
+        @[@"上移", @"arrow.up"],
+        @[@"高度", @"ruler"],
+        @[@"大小", @"ruler"],
+        @[@"半径", @"ruler"],
+        @[@"距离", @"ruler"],
+        @[@"面板", @"square.grid.2x2"],
+        @[@"双击", @"hand.point.up.left"],
+        @[@"长按", @"hand.point.up.left"],
+        @[@"按钮", @"circle.circle"],
+        @[@"评论", @"bubble.left.and.bubble.right"],
+        @[@"过滤", @"line.3.horizontal.decrease.circle"],
+        @[@"推荐", @"line.3.horizontal.decrease.circle"],
+        @[@"播放", @"play.circle"],
+        @[@"隐藏", @"eye.slash"],
+        @[@"移除", @"minus.circle"],
+        @[@"禁用", @"minus.circle"],
+        @[@"启用", @"checkmark.circle"],
+        @[@"恢复", @"arrow.counterclockwise"],
+        @[@"设置", @"gearshape.2"],
+    ];
+    for (NSArray<NSString *> *r in rules) {
+        if ([t containsString:r[0]]) {
+            return r[1];
+        }
+    }
+    NSArray *fallback = [self sectionSymbols];
+    return section < (NSInteger)fallback.count ? fallback[section] : @"gearshape.2";
+}
+
 - (NSString *)titleForSection:(NSInteger)section {
     return section < (NSInteger)self.sectionTitles.count ? self.sectionTitles[section] : @"";
 }
@@ -592,85 +705,44 @@ typedef NS_ENUM(NSInteger, DYYYSettingViewMode) {
 
 - (void)setupDirectoryHeader {
     CGFloat w = self.view.bounds.size.width;
-    CGFloat headerH = 206;
+    CGFloat headerH = 96;
     UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, w, headerH)];
     header.backgroundColor = [UIColor clearColor];
     header.autoresizingMask = UIViewAutoresizingFlexibleWidth;
 
-    /* 左上黑色圆形徽标 */
-    UIView *logo = [[UIView alloc] initWithFrame:CGRectMake(18, 24, 68, 68)];
-    logo.backgroundColor = [UIColor colorWithRed:18/255.0 green:18/255.0 blue:20/255.0 alpha:1.0];
-    logo.layer.cornerRadius = 34;
-    logo.layer.masksToBounds = YES;
-    logo.layer.shadowColor = [UIColor blackColor].CGColor;
-    logo.layer.shadowOpacity = 0.16;
-    logo.layer.shadowRadius = 8;
-    logo.layer.shadowOffset = CGSizeMake(0, 3);
-    UILabel *logoText = [[UILabel alloc] initWithFrame:logo.bounds];
-    logoText.text = @"DYYY";
-    logoText.textAlignment = NSTextAlignmentCenter;
-    logoText.font = [UIFont fontWithName:@"Helvetica-BoldOblique" size:16] ?: [UIFont boldSystemFontOfSize:16];
-    logoText.textColor = [UIColor whiteColor];
-    [logo addSubview:logoText];
-    [header addSubview:logo];
-
-    /* 徽标右侧标题区 */
-    CGFloat tx = 98;
-    CGFloat tw = MAX(80, w - tx - 84);
-    UILabel *titleLabel = [[UILabel alloc] initWithFrame:CGRectMake(tx, 22, tw, 34)];
-    titleLabel.text = @"DYYY";
-    titleLabel.font = [UIFont fontWithName:@"Helvetica-BoldOblique" size:28] ?: [UIFont boldSystemFontOfSize:28];
-    titleLabel.textColor = DYYYInk;
-    titleLabel.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-    [header addSubview:titleLabel];
-
-    /* 保留「DYYY 设 置」副标题文本（兼容既有标题与验包断言） */
-    UILabel *subLabel = [[UILabel alloc] initWithFrame:CGRectMake(tx, 56, tw, 20)];
-    subLabel.text = [NSString stringWithFormat:@"DYYY 设 置 · %@", DYYY_VERSION];
-    subLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
-    subLabel.textColor = DYYYGold;
-    subLabel.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-    [header addSubview:subLabel];
-
-    UILabel *tagline = [[UILabel alloc] initWithFrame:CGRectMake(tx, 76, tw, 18)];
-    tagline.text = @"本插件完全免费分享！";
-    tagline.font = [UIFont systemFontOfSize:12];
-    tagline.textColor = DYYYGoldLight;
-    tagline.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-    [header addSubview:tagline];
-
-    UIView *dot = [[UIView alloc] initWithFrame:CGRectMake(tx + 1, 103, 7, 7)];
+    /* b43：去掉顶部大徽标/大标题/标语，仅留一行小字与右上两个关闭按钮同行 */
+    UIView *dot = [[UIView alloc] initWithFrame:CGRectMake(16, 23, 7, 7)];
     dot.backgroundColor = DYYYCinnabar;
     dot.layer.cornerRadius = 3.5;
     [header addSubview:dot];
 
-    UILabel *statLabel = [[UILabel alloc] initWithFrame:CGRectMake(tx + 14, 96, tw - 14, 20)];
-    statLabel.text = [NSString stringWithFormat:@"%ld 项设置 · %ld 项已开启", (long)[self totalItemCount], (long)[self enabledSwitchCount]];
-    statLabel.font = [UIFont systemFontOfSize:12];
-    statLabel.textColor = DYYYGold;
-    statLabel.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-    [header addSubview:statLabel];
+    UILabel *infoLabel = [[UILabel alloc] initWithFrame:CGRectMake(30, 12, MAX(80, w - 30 - 80), 28)];
+    infoLabel.text = [NSString stringWithFormat:@"DYYY 设 置 · %@ · %ld 项设置 · %ld 项已开启",
+                      DYYY_VERSION, (long)[self totalItemCount], (long)[self enabledSwitchCount]];
+    infoLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightMedium];
+    infoLabel.textColor = DYYYGold;
+    infoLabel.adjustsFontSizeToFitWidth = YES;
+    infoLabel.minimumScaleFactor = 0.75;
+    infoLabel.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+    [header addSubview:infoLabel];
 
-    /* 右上红色电源 + 灰色关闭（沿用 XUU² 徽标头布局） */
     UIButton *powerButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    powerButton.frame = CGRectMake(w - 82, 32, 28, 28);
-    UIImage *powerImg = [UIImage systemImageNamed:@"power"];
-    [powerButton setImage:powerImg forState:UIControlStateNormal];
+    powerButton.frame = CGRectMake(w - 82, 12, 28, 28);
+    [powerButton setImage:[UIImage systemImageNamed:@"power"] forState:UIControlStateNormal];
     powerButton.tintColor = [UIColor systemRedColor];
     [powerButton addTarget:self action:@selector(powerTapped) forControlEvents:UIControlEventTouchUpInside];
     powerButton.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
     [header addSubview:powerButton];
 
     UIButton *closeButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    closeButton.frame = CGRectMake(w - 46, 32, 28, 28);
+    closeButton.frame = CGRectMake(w - 46, 12, 28, 28);
     [closeButton setImage:[UIImage systemImageNamed:@"xmark"] forState:UIControlStateNormal];
     closeButton.tintColor = DYYYGoldLight;
     [closeButton addTarget:self action:@selector(closeTapped) forControlEvents:UIControlEventTouchUpInside];
     closeButton.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
     [header addSubview:closeButton];
 
-    /* 搜索框 */
-    UIView *searchBox = [[UIView alloc] initWithFrame:CGRectMake(16, 148, w - 32, 44)];
+    UIView *searchBox = [[UIView alloc] initWithFrame:CGRectMake(16, 48, w - 32, 44)];
     searchBox.backgroundColor = [UIColor colorWithRed:225/255.0 green:226/255.0 blue:232/255.0 alpha:0.72];
     searchBox.layer.cornerRadius = 12;
     searchBox.layer.masksToBounds = YES;
@@ -1060,7 +1132,7 @@ typedef NS_ENUM(NSInteger, DYYYSettingViewMode) {
                                                  : [UIColor colorWithRed:216/255.0 green:227/255.0 blue:222/255.0 alpha:0.9];
     UIImageView *iconSymbol = [iconView viewWithTag:722];
     iconSymbol.frame = CGRectMake(4, 4, 14, 14);
-    iconSymbol.image = [UIImage systemImageNamed:[self sectionSymbols][ip.section]];
+    iconSymbol.image = [UIImage systemImageNamed:[self symbolForItem:item section:ip.section]] ?: [UIImage systemImageNamed:[self sectionSymbols][ip.section]];
     UILabel *titleLabel = [card viewWithTag:723];
 
     UIView *slot = [card viewWithTag:730];
