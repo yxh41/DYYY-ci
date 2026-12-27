@@ -532,6 +532,7 @@ static void showIconOptionsDialog(NSString *title, UIImage *previewImage, NSStri
     item.identifier = identifier;
     item.title = title;
 
+    NSString *dyyyFolderPath = [DYYYPaths iconsDir];
     NSString *imagePath = [DYYYPaths pathForIconFile:saveFilename];
 
     BOOL fileExists = [[NSFileManager defaultManager] fileExistsAtPath:imagePath];
