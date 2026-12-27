@@ -29,6 +29,7 @@
 #import "DYYYToast.h"
 #import "DYYYUtils.h"
 #import "DYYYPaths.h"
+#import "DYYYCrashCatcher.h"
 // b8 移植的四个模块（入口函数在下方 %ctor 里调用）
 #import "DYYYHideCommentAIAnalysisHooks.h"
 #import "DYYYMiniProgramRewardBypass.h"
@@ -12380,6 +12381,7 @@ static BOOL DYYYFeedNowPlayingAllowed(void) {
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
         [DYYYPaths runLegacyMigrationIfNeeded];
     });
+    [DYYYCrashCatcher install];
     if (DYYYGetBool(@"DYYYShowPostDate")) {
         dispatch_async(DYYYPostDateInstallQueue(), ^{
             DYYYInstallDynamicPostDateHooks();

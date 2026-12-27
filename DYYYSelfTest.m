@@ -1,6 +1,7 @@
 #import "DYYYSelfTest.h"
 #import "DYYYConstants.h"
 #import "DYYYPaths.h"
+#import "DYYYCrashCatcher.h"
 #import <objc/runtime.h>
 
 #pragma mark - 233 项设置 key 清单（由 DYYYSettingViewController.m 自动提取，b36）
@@ -425,6 +426,23 @@ static DYYYSelfTestResult *DYYYTestHostClasses(void) {
     return DYYYMakeResult(@"宿主关键类", @"classes", @"基础", DYYYSelfTestStatusPass, detail);
 }
 
+static DYYYSelfTestResult *DYYYTestCrashCatcher(void) {
+    [DYYYCrashCatcher install];
+    NSArray<NSString *> *logs = [DYYYCrashCatcher savedLogFilePaths];
+    NSString *dir = [DYYYPaths logsDir];
+    BOOL isDir = NO;
+    BOOL exists = [[NSFileManager defaultManager] fileExistsAtPath:dir isDirectory:&isDir];
+    NSString *latest = logs.count ? logs.lastObject.lastPathComponent : @"无";
+    NSString *detail = [NSString stringWithFormat:
+        @"已安装(仅 ObjC 异常，不接管信号)\n目录: %@\n日志: %lu 份，最新: %@",
+        dir, (unsigned long)logs.count, latest];
+    if (exists && isDir) {
+        return DYYYMakeResult(@"崩溃抓取", @"crash", @"基础", DYYYSelfTestStatusPass, detail);
+    }
+    return DYYYMakeResult(@"崩溃抓取", @"crash", @"基础", DYYYSelfTestStatusWarn,
+                          [NSString stringWithFormat:@"%@\n日志目录不存在", detail]);
+}
+
 #pragma mark - 233 项 key 逐项检测
 
 static NSArray *DYYYOptionsForKey(NSString *key) {
@@ -541,9 +559,13 @@ static DYYYSelfTestResult *DYYYTestKeyItem(NSArray *item, NSString *section) {
 
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone
                                                                                          target:self action:@selector(closeTapped)];
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"复制报告"
-                                                                              style:UIBarButtonItemStylePlain
-                                                                             target:self action:@selector(copyReport)];
+    UIBarButtonItem *crashItem = [[UIBarButtonItem alloc] initWithTitle:@"崩溃日志"
+                                                                  style:UIBarButtonItemStylePlain
+                                                                 target:self action:@selector(copyCrashLog)];
+    UIBarButtonItem *reportItem = [[UIBarButtonItem alloc] initWithTitle:@"复制报告"
+                                                                   style:UIBarButtonItemStylePlain
+                                                                  target:self action:@selector(copyReport)];
+    self.navigationItem.rightBarButtonItems = @[ reportItem, crashItem ];
 
     UIView *dimmingView = [[UIView alloc] initWithFrame:self.view.bounds];
     dimmingView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
@@ -721,11 +743,24 @@ static NSString *DYYYMarkForStatus(NSInteger status) {
         [report appendFormat:@"—— %@ ——", self.summaryLabel.text];
     }
     [UIPasteboard generalPasteboard].string = report;
+    [self showSelfTestTip:@"自检报告已复制"];
+}
 
-    // 轻量就地提示，不依赖插件 Toast 模块
+- (void)copyCrashLog {
+    NSString *text = [DYYYCrashCatcher latestCrashLogText];
+    if (text.length == 0) {
+        [self showSelfTestTip:@"暂无崩溃日志"];
+        return;
+    }
+    [UIPasteboard generalPasteboard].string = text;
+    [self showSelfTestTip:@"崩溃日志已复制"];
+}
+
+// 轻量就地提示，不依赖插件 Toast 模块
+- (void)showSelfTestTip:(NSString *)message {
     UILabel *tip = [[UILabel alloc] initWithFrame:CGRectMake(self.view.bounds.size.width/2 - 90,
                                                             self.view.bounds.size.height - 90, 180, 34)];
-    tip.text = @"自检报告已复制";
+    tip.text = message;
     tip.textAlignment = NSTextAlignmentCenter;
     tip.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
     tip.textColor = [UIColor whiteColor];
@@ -765,6 +800,7 @@ static NSString *DYYYMarkForStatus(NSInteger status) {
     [tests addObject:^DYYYSelfTestResult *(void){ return DYYYTestFileSystem(); }];
     [tests addObject:^DYYYSelfTestResult *(void){ return DYYYTestPathsLayout(); }];
     [tests addObject:^DYYYSelfTestResult *(void){ return DYYYTestHostClasses(); }];
+    [tests addObject:^DYYYSelfTestResult *(void){ return DYYYTestCrashCatcher(); }];
 
     for (NSDictionary *sec in DYYYSelfTestCatalog()) {
         NSString *sectionName = sec[@"name"];
